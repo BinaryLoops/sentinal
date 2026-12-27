@@ -1,0 +1,500 @@
+{
+  "dataset": "sentinel-operations-v1",
+  "generated_at": "2026-12-24T17:39:50.047682+00:00",
+  "top_k": 5,
+  "k_values": [
+    1,
+    3,
+    5
+  ],
+  "weights": {
+    "lexical": 0.45,
+    "semantic": 0.25,
+    "keyword": 0.3
+  },
+  "chunking": {
+    "chunk_size": 900,
+    "chunk_overlap": 120
+  },
+  "embedding": {
+    "provider": "local-hash",
+    "model": "hashing-ngrams-runtime-v1",
+    "dimension": 384
+  },
+  "corpus": {
+    "documents": 9,
+    "chunks": 43
+  },
+  "queries": 20,
+  "metrics": {
+    "recall@1": 0.875,
+    "ndcg@1": 0.95,
+    "recall@3": 1.0,
+    "ndcg@3": 0.9815,
+    "recall@5": 1.0,
+    "ndcg@5": 0.9815,
+    "mrr": 0.975,
+    "citation_precision": 0.82,
+    "groundedness": 1.0,
+    "zero_result_rate": 0.0
+  },
+  "ablations": {
+    "lexical": {
+      "recall@1": 0.875,
+      "ndcg@1": 0.95,
+      "recall@3": 1.0,
+      "ndcg@3": 0.9815,
+      "recall@5": 1.0,
+      "ndcg@5": 0.9815,
+      "mrr": 0.975,
+      "citation_precision": 0.76,
+      "groundedness": 1.0,
+      "zero_result_rate": 0.0
+    },
+    "semantic": {
+      "recall@1": 0.8,
+      "ndcg@1": 0.85,
+      "recall@3": 0.925,
+      "ndcg@3": 0.8903,
+      "recall@5": 0.975,
+      "ndcg@5": 0.9119,
+      "mrr": 0.8958,
+      "citation_precision": 0.75,
+      "groundedness": 1.0,
+      "zero_result_rate": 0.0
+    },
+    "keyword": {
+      "recall@1": 0.925,
+      "ndcg@1": 1.0,
+      "recall@3": 1.0,
+      "ndcg@3": 1.0,
+      "recall@5": 1.0,
+      "ndcg@5": 1.0,
+      "mrr": 1.0,
+      "citation_precision": 0.84,
+      "groundedness": 1.0,
+      "zero_result_rate": 0.0
+    }
+  },
+  "latency": {
+    "median_ms": 12.0,
+    "p95_ms": 29.0,
+    "max_ms": 40.0,
+    "by_mode": {
+      "lexical": {
+        "median_ms": 5.0,
+        "p95_ms": 7.0
+      },
+      "semantic": {
+        "median_ms": 9.0,
+        "p95_ms": 15.0
+      },
+      "keyword": {
+        "median_ms": 6.0,
+        "p95_ms": 8.0
+      }
+    }
+  },
+  "per_query": [
+    {
+      "id": "q01",
+      "query": "order-service pods keep restarting with OOMKilled and heap growth",
+      "expected": [
+        "runbook-order-service-memory"
+      ],
+      "returned": [
+        "runbook-order-service-memory",
+        "runbook-order-service-memory",
+        "runbook-order-service-memory",
+        "architecture-overview",
+        "runbook-order-service-memory"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 29,
+      "degraded": []
+    },
+    {
+      "id": "q02",
+      "query": "payments API p99 latency high, database connection pool exhausted",
+      "expected": [
+        "runbook-payments-database-latency",
+        "vendor-postgres-pgbouncer"
+      ],
+      "returned": [
+        "runbook-payments-database-latency",
+        "runbook-payments-database-latency",
+        "runbook-payments-database-latency",
+        "runbook-payments-database-latency",
+        "vendor-postgres-pgbouncer"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 17,
+      "degraded": []
+    },
+    {
+      "id": "q03",
+      "query": "users get 502 bad gateway from api-gateway, upstream connection refused",
+      "expected": [
+        "runbook-gateway-5xx"
+      ],
+      "returned": [
+        "runbook-gateway-5xx",
+        "runbook-gateway-5xx",
+        "runbook-gateway-5xx",
+        "runbook-gateway-5xx",
+        "runbook-payments-database-latency"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 20,
+      "degraded": []
+    },
+    {
+      "id": "q04",
+      "query": "TLS handshake failures after certificate expiry",
+      "expected": [
+        "postmortem-cert-expiry"
+      ],
+      "returned": [
+        "postmortem-cert-expiry",
+        "postmortem-cert-expiry",
+        "postmortem-cert-expiry",
+        "postmortem-cert-expiry",
+        "postmortem-cert-expiry"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 16,
+      "degraded": []
+    },
+    {
+      "id": "q05",
+      "query": "redis cache evictions causing database overload",
+      "expected": [
+        "postmortem-cache-outage"
+      ],
+      "returned": [
+        "postmortem-cache-outage",
+        "postmortem-cache-outage",
+        "postmortem-cache-outage",
+        "postmortem-cache-outage",
+        "postmortem-cache-outage"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 14,
+      "degraded": []
+    },
+    {
+      "id": "q06",
+      "query": "how do I roll back a bad deployment safely",
+      "expected": [
+        "sop-release-rollback"
+      ],
+      "returned": [
+        "sop-release-rollback",
+        "sop-release-rollback",
+        "sop-release-rollback",
+        "sop-release-rollback",
+        "runbook-order-service-memory"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 15,
+      "degraded": []
+    },
+    {
+      "id": "q07",
+      "query": "kafka consumer lag keeps growing on order events",
+      "expected": [
+        "internal-note-kafka-consumer-lag"
+      ],
+      "returned": [
+        "internal-note-kafka-consumer-lag",
+        "internal-note-kafka-consumer-lag",
+        "internal-note-kafka-consumer-lag",
+        "internal-note-kafka-consumer-lag",
+        "runbook-order-service-memory"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 14,
+      "degraded": []
+    },
+    {
+      "id": "q08",
+      "query": "where is telemetry collected and how are alerts routed",
+      "expected": [
+        "architecture-overview"
+      ],
+      "returned": [
+        "architecture-overview",
+        "architecture-overview",
+        "architecture-overview",
+        "postmortem-cert-expiry",
+        "architecture-overview"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 12,
+      "degraded": []
+    },
+    {
+      "id": "q09",
+      "query": "memory leak in the checkout worker",
+      "expected": [
+        "runbook-order-service-memory"
+      ],
+      "returned": [
+        "runbook-order-service-memory",
+        "runbook-order-service-memory",
+        "runbook-order-service-memory",
+        "runbook-order-service-memory",
+        "runbook-order-service-memory"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 9,
+      "degraded": []
+    },
+    {
+      "id": "q10",
+      "query": "pgbouncer transaction pool mode settings for postgres",
+      "expected": [
+        "vendor-postgres-pgbouncer"
+      ],
+      "returned": [
+        "vendor-postgres-pgbouncer",
+        "vendor-postgres-pgbouncer",
+        "runbook-payments-database-latency",
+        "vendor-postgres-pgbouncer",
+        "runbook-payments-database-latency"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 11,
+      "degraded": []
+    },
+    {
+      "id": "q11",
+      "query": "5xx spike on the gateway after a deploy, should we disable a feature flag",
+      "expected": [
+        "runbook-gateway-5xx",
+        "sop-release-rollback"
+      ],
+      "returned": [
+        "sop-release-rollback",
+        "runbook-gateway-5xx",
+        "runbook-gateway-5xx",
+        "runbook-gateway-5xx",
+        "runbook-gateway-5xx"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 12,
+      "degraded": []
+    },
+    {
+      "id": "q12",
+      "query": "slow postgres queries locking the payments table",
+      "expected": [
+        "runbook-payments-database-latency"
+      ],
+      "returned": [
+        "runbook-payments-database-latency",
+        "runbook-payments-database-latency",
+        "runbook-payments-database-latency",
+        "postmortem-cache-outage",
+        "architecture-overview"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 9,
+      "degraded": []
+    },
+    {
+      "id": "q13",
+      "query": "cert-manager renewal failed and the certificate is not ready",
+      "expected": [
+        "postmortem-cert-expiry"
+      ],
+      "returned": [
+        "postmortem-cert-expiry",
+        "postmortem-cert-expiry",
+        "postmortem-cert-expiry",
+        "postmortem-cert-expiry",
+        "postmortem-cert-expiry"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 11,
+      "degraded": []
+    },
+    {
+      "id": "q14",
+      "query": "replay dead letter queue messages for failed order events",
+      "expected": [
+        "internal-note-kafka-consumer-lag"
+      ],
+      "returned": [
+        "internal-note-kafka-consumer-lag",
+        "internal-note-kafka-consumer-lag",
+        "internal-note-kafka-consumer-lag",
+        "internal-note-kafka-consumer-lag",
+        "runbook-order-service-memory"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 11,
+      "degraded": []
+    },
+    {
+      "id": "q15",
+      "query": "service dependencies and how correlated alerts become incidents",
+      "expected": [
+        "architecture-overview"
+      ],
+      "returned": [
+        "architecture-overview",
+        "architecture-overview",
+        "architecture-overview",
+        "runbook-order-service-memory",
+        "runbook-gateway-5xx"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 11,
+      "degraded": []
+    },
+    {
+      "id": "q16",
+      "query": "checkout slow after catalog cache hit rate dropped",
+      "expected": [
+        "postmortem-cache-outage"
+      ],
+      "returned": [
+        "postmortem-cache-outage",
+        "postmortem-cache-outage",
+        "postmortem-cache-outage",
+        "postmortem-cache-outage",
+        "architecture-overview"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 15,
+      "degraded": []
+    },
+    {
+      "id": "q17",
+      "query": "containers getting killed because they run out of memory",
+      "expected": [
+        "runbook-order-service-memory"
+      ],
+      "returned": [
+        "runbook-order-service-memory",
+        "runbook-order-service-memory",
+        "runbook-order-service-memory",
+        "runbook-order-service-memory",
+        "runbook-order-service-memory"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 10,
+      "degraded": []
+    },
+    {
+      "id": "q18",
+      "query": "clients see slow responses when the data store runs out of connections",
+      "expected": [
+        "runbook-payments-database-latency",
+        "vendor-postgres-pgbouncer"
+      ],
+      "returned": [
+        "vendor-postgres-pgbouncer",
+        "vendor-postgres-pgbouncer",
+        "runbook-payments-database-latency",
+        "vendor-postgres-pgbouncer",
+        "runbook-payments-database-latency"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 40,
+      "degraded": []
+    },
+    {
+      "id": "q19",
+      "query": "server certificates no longer valid and handshakes fail",
+      "expected": [
+        "postmortem-cert-expiry"
+      ],
+      "returned": [
+        "postmortem-cert-expiry",
+        "postmortem-cert-expiry",
+        "vendor-postgres-pgbouncer",
+        "postmortem-cert-expiry",
+        "postmortem-cert-expiry"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "grounded": true,
+      "latency_ms": 10,
+      "degraded": []
+    },
+    {
+      "id": "q20",
+      "query": "backlog of messages waiting in the broker",
+      "expected": [
+        "internal-note-kafka-consumer-lag"
+      ],
+      "returned": [
+        "runbook-payments-database-latency",
+        "internal-note-kafka-consumer-lag",
+        "vendor-postgres-pgbouncer",
+        "vendor-postgres-pgbouncer",
+        "postmortem-cache-outage"
+      ],
+      "recall_at_5": 1.0,
+      "first_relevant_rank": 2,
+      "grounded": true,
+      "latency_ms": 9,
+      "degraded": []
+    }
+  ],
+  "baseline": {
+    "recall@1": 0.875,
+    "ndcg@1": 0.95,
+    "recall@3": 1.0,
+    "ndcg@3": 0.9815,
+    "recall@5": 1.0,
+    "ndcg@5": 0.9815,
+    "mrr": 0.975,
+    "citation_precision": 0.82,
+    "groundedness": 1.0,
+    "zero_result_rate": 0.0
+  },
+  "regression": {
+    "checked": true,
+    "regressions": [],
+    "tolerance": 0.03
+  }
+}

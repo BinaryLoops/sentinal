@@ -1,0 +1,201 @@
+{
+  "name": "sentinel-operations-v1",
+  "description": "Labelled operational queries over a small corpus of runbooks, postmortems, architecture, vendor and SOP documents.",
+  "k_values": [1, 3, 5],
+  "corpus": [
+    {
+      "slug": "runbook-order-service-memory",
+      "title": "Runbook: Order Service memory exhaustion (OOMKilled)",
+      "source_type": "runbook",
+      "source_ref": "kb/runbooks/order-service-memory.md",
+      "tags": ["orders", "memory", "oom", "restart"],
+      "content": "# Runbook: Order Service memory exhaustion\n\n## Symptoms\n\n- Order Service pods restart repeatedly and the last state shows OOMKilled (exit code 137).\n- Container memory working set climbs steadily towards the limit over 30 to 90 minutes.\n- The latency p99 rises before restarts and the API returns 503 during the restart window.\n- Node events report the kernel killing the process; Prometheus shows container_memory_working_set_bytes near the limit.\n\n## Immediate mitigation\n\n1. Confirm the restart loop: `kubectl get pods -l app=order-service` and inspect `kubectl describe pod` for OOMKilled under Last State.\n2. Capture a heap profile before the pod dies if possible: send SIGUSR2 to the Node process or call the diagnostics endpoint `/debug/heap` on one replica.\n3. If restarts are ongoing and an incident is open, scale the deployment to two additional replicas to keep checkout traffic served.\n4. Raise the memory limit by 25 percent temporarily (change requires incident approval) and record the change in the incident timeline.\n5. If the memory growth started after a recent release, roll back to the previous image tag using the standard rollback SOP.\n\n## Root-cause investigation\n\n- Compare the heap snapshot with the previous release. Common causes are an unbounded in-memory retry queue, cached customer objects without eviction, and a large report export endpoint that buffers the whole CSV.\n- Check `resync_queue_size` and `cart_cache_entries` gauges on the Order Service dashboard.\n- A memory leak introduced by the checkout worker shows as steady growth even without traffic spikes.\n\n## Verification\n\n- Memory working set is stable for 60 minutes below 70 percent of the limit.\n- No OOMKilled restarts for 30 minutes.\n- Checkout success rate is back above 99.5 percent.\n\n## Follow-up\n\nOpen a postmortem for every production OOMKilled incident and link it to this runbook."
+    },
+    {
+      "slug": "runbook-payments-database-latency",
+      "title": "Runbook: Payments API latency caused by database pool saturation",
+      "source_type": "runbook",
+      "source_ref": "kb/runbooks/payments-database-latency.md",
+      "tags": ["payments", "database", "postgres", "latency"],
+      "content": "# Runbook: Payments API database pool saturation\n\n## Symptoms\n\n- Payments API response time p95 and p99 latency climb above two seconds while CPU stays moderate.\n- Logs contain `TimeoutError: connection pool exhausted` or `remaining connection slots are reserved`.\n- PostgreSQL shows many sessions in state `idle in transaction` or waiting on locks.\n- Error rate rises with 504 gateway timeouts from upstream clients.\n\n## Triage steps\n\n1. On the Payments API, check the connection pool metrics (active, idle, waiting). A waiting count above zero for five minutes means saturation.\n2. Connect to PostgreSQL with a read-only account and run `SELECT pid, state, wait_event_type, now() - query_start AS age, query FROM pg_stat_activity WHERE state != 'idle' ORDER BY age DESC LIMIT 20;`.\n3. Look for long-running queries holding row locks on the payments table and for idle-in-transaction sessions left open by a crashed worker. Terminate idle-in-transaction sessions older than 10 minutes with `pg_terminate_backend(pid)` after approval.\n4. Check `pg_stat_activity` counts against `max_connections` and the PgBouncer pool settings from the vendor guide.\n5. If a recent schema migration introduced a missing index or a table lock, stop the migration and roll back the application release.\n\n## Mitigation\n\n- Increase the application pool size only after checking database connection headroom; otherwise add a PgBouncer transaction pool in front of the database.\n- Lower the statement timeout for reporting queries so they cannot hold connections.\n- Shed non-critical traffic by disabling the monthly statement export feature flag.\n\n## Verification\n\n- Pool wait time returns to zero and p99 latency is below 400 ms for 15 minutes.\n- No idle-in-transaction sessions older than five minutes.\n- `pg_stat_activity` active connections stay below 70 percent of max_connections."
+    },
+    {
+      "slug": "runbook-gateway-5xx",
+      "title": "Runbook: API Gateway 502/503 errors and upstream connection refused",
+      "source_type": "runbook",
+      "source_ref": "kb/runbooks/gateway-5xx.md",
+      "tags": ["gateway", "5xx", "upstream", "connectivity"],
+      "content": "# Runbook: API Gateway 5xx spike\n\n## Symptoms\n\n- Clients receive 502 Bad Gateway or 503 Service Unavailable from the API Gateway.\n- Gateway access logs show `upstream connect error or disconnect/reset before headers` or `connection refused`.\n- Upstream service health checks fail and the gateway marks the cluster as unhealthy.\n- DNS resolution errors (`no such host`, `EAI_AGAIN`) appear during a service discovery outage.\n\n## Steps\n\n1. Identify the affected upstream from the gateway access logs grouped by upstream cluster and status code.\n2. Check whether the upstream pods are ready: `kubectl get endpoints <service>` should list healthy addresses.\n3. If the upstream is down, follow that service's availability runbook and consider failing over to the secondary region.\n4. If pods are ready but the gateway still returns 502, verify the Kubernetes service selector and the readiness probe path; a probe failing after a config change keeps pods out of the endpoints list.\n5. If the error is `connection refused`, confirm the container port matches the service port and that the process is listening.\n6. If DNS lookups fail, check CoreDNS pods in kube-system and retry lookups with `nslookup api-gateway.sentinel.svc.cluster.local`.\n\n## Escalation\n\nIf 5xx ratio stays above 5 percent for ten minutes, page the platform on-call and open an incident. Roll back the most recent gateway configuration change first.\n\n## Verification\n\n- Gateway 5xx ratio below 0.5 percent for ten minutes.\n- All upstream endpoints healthy and readiness probes passing."
+    },
+    {
+      "slug": "postmortem-cache-outage",
+      "title": "Postmortem: Cache eviction storm and database overload (INC-2211)",
+      "source_type": "postmortem",
+      "source_ref": "kb/postmortems/INC-2211-cache-outage.md",
+      "tags": ["cache", "redis", "database", "outage"],
+      "content": "# Postmortem INC-2211: Cache eviction storm causing database overload\n\n## Summary\n\nOn 18 November 2026 a Redis cache node reached its maxmemory limit. The eviction policy removed hot session and catalog keys, causing a cache miss storm. The catalog service sent every miss to PostgreSQL, saturating the database connection pool and driving checkout latency above ten seconds for 42 minutes.\n\n## Impact\n\nCheckout and catalog browsing were degraded for 42 minutes. Approximately 18 percent of checkout attempts failed with 504 errors.\n\n## Timeline\n\n- 09:14 Redis memory utilization crossed 95 percent; evictions started.\n- 09:21 Catalog p99 latency alarm fired; cache hit rate fell from 94 percent to 31 percent.\n- 09:29 Database CPU reached 100 percent and connection pool wait queues grew.\n- 09:47 On-call flushed the misbehaving campaign cache keys and raised maxmemory to 8 GB.\n- 09:56 Cache hit rate recovered and database load returned to normal.\n\n## Root cause\n\nA marketing campaign preloaded large product payloads with no TTL into the shared Redis instance. The `allkeys-lru` policy then evicted hot keys.\n\n## What went well\n\n- The database saturation alert fired within eight minutes.\n- The payments runbook gave the team the right queries to find the connection pool bottleneck.\n\n## What to improve\n\n1. Isolate campaign caches into a dedicated Redis logical database with a TTL of 24 hours.\n2. Add a cache stampede protection (request coalescing) and a circuit breaker around catalog database reads.\n3. Alert on cache hit rate dropping below 70 percent before database CPU saturates.\n4. Document the manual cache key flush procedure in the catalog runbook.\n\n## Follow-up actions\n\nAll actions are tracked in the reliability backlog with owners and due dates."
+    },
+    {
+      "slug": "postmortem-cert-expiry",
+      "title": "Postmortem: Expired TLS certificate caused API handshake failures",
+      "source_type": "postmortem",
+      "source_ref": "kb/postmortems/2026-12-03-cert-expiry.md",
+      "tags": ["tls", "certificate", "security", "gateway"],
+      "content": "# Postmortem: Expired TLS certificate on the public API\n\n## Summary\n\nOn 3 December 2026 the wildcard TLS certificate for api.sentinel.example expired. Clients failed TLS handshakes with `certificate has expired` errors and the API was unreachable for 19 minutes.\n\n## Impact\n\nAll external API traffic failed with TLS handshake errors. Internal service-to-service traffic was unaffected because it uses mTLS with shorter-lived certificates.\n\n## Timeline\n\n- 14:02 Certificate expiry alert was configured with a 7-day warning but routed to an archived Slack channel.\n- 15:00 The certificate expired; clients began reporting TLS handshake failures.\n- 15:08 On-call identified the expired certificate with `openssl s_client -connect api.sentinel.example:443`.\n- 15:19 The certificate was renewed manually with cert-manager and the ingress controller reloaded the secret. Service recovered.\n\n## Root cause\n\ncert-manager renewal failed because the ACME challenge HTTP route was removed during an ingress migration. The failure was silent: no alert fired for `CertificateNotReady`.\n\n## Lessons learned\n\n1. Alert on cert-manager Certificate resources where Ready is not True for more than 15 minutes.\n2. Add a synthetic TLS handshake check that fails when the certificate expires in less than 14 days.\n3. Document the manual renewal procedure: delete the failed CertificateRequest, verify the ACME challenge route, and let cert-manager retry.\n\n## Follow-up\n\nThe expired certificate was reissued with a 90-day lifetime and auto-renewal confirmed with a staging order."
+    },
+    {
+      "slug": "architecture-overview",
+      "title": "SENTINEL platform architecture: services, telemetry and incident correlation",
+      "source_type": "architecture",
+      "source_ref": "docs/architecture.md",
+      "tags": ["architecture", "telemetry", "prometheus", "alertmanager"],
+      "content": "# Platform architecture\n\n## Services and dependencies\n\nThe platform runs the API Gateway, Order Service, Payments API, Inventory Service and Catalog Service. The API Gateway routes public traffic to the other services. Order Service calls Payments API and Inventory Service synchronously. Catalog Service reads from PostgreSQL and caches results in Redis. Payments API depends on PostgreSQL with a connection pool.\n\n## Telemetry collection\n\nPrometheus scrapes service metrics from `/metrics` endpoints every 15 seconds and evaluates alert rules defined in `infra/prometheus/rules/sentinel.rules.yml`. Alertmanager receives firing alerts and forwards them to the SENTINEL webhook under `/api/v1/integrations/alertmanager/webhook`. SENTINEL normalizes alerts, correlates them into incidents, and orders root-cause candidates using service dependency edges and historical incidents.\n\n## Deployment topology\n\nAll services run on Kubernetes in the primary region. PostgreSQL is managed and replicated to a standby. Redis runs as a separate cache cluster. Images are deployed through the release pipeline with canary rollout at 10 percent traffic before full promotion.\n\n## Incident correlation\n\nWhen an alert fires, SENTINEL evaluates the affected service, its upstream dependencies and recent changes. Correlated alerts within the grouping window form one incident. Root-cause ranking favours the deepest failing dependency and evidence from telemetry around the alert start time.\n\n## Operational knowledge\n\nRunbooks and postmortems are stored in the knowledge base, chunked and indexed for hybrid search. Investigations retrieve relevant knowledge and cite the source section. When no knowledge matches, a coverage gap is recorded for the service team."
+    },
+    {
+      "slug": "vendor-postgres-pgbouncer",
+      "title": "Vendor guide: PgBouncer connection pooling for PostgreSQL",
+      "source_type": "vendor_doc",
+      "source_ref": "vendor/postgres/pgbouncer-guide.pdf",
+      "tags": ["database", "postgres", "pgbouncer", "pool"],
+      "content": "# PgBouncer connection pooling guide\n\n## Pool modes\n\nPgBouncer supports session, transaction and statement pooling. Transaction pooling gives the best multiplexing for web services; a client connection is returned to the pool at the end of each transaction. Session pooling keeps one server connection per client session and is required for features such as advisory locks held across transactions.\n\n## Recommended settings\n\n- `pool_mode = transaction` for application services such as the Payments API.\n- `default_pool_size = 25` per user and database pair; keep the total below the PostgreSQL `max_connections` limit with headroom for administration.\n- `max_client_conn = 1000` for bursty clients.\n- `server_idle_timeout = 60` seconds to close unused server connections.\n- `query_wait_timeout = 30` seconds so clients fail fast when the pool is saturated instead of hanging.\n\n## Monitoring\n\nUse the PgBouncer admin console `SHOW POOLS;` to read `cl_waiting` and `sv_active`. A sustained `cl_waiting` above zero indicates pool saturation. `SHOW STATS;` gives query counts and average query time.\n\n## Troubleshooting\n\nIf clients report connection pool exhausted errors, compare `cl_active` plus `cl_waiting` with `max_client_conn`. If server connections are idle in transaction, enable `server_check_query` and lower `server_check_delay`. Avoid running long reporting queries through the transaction pool; route them through a separate pool with a longer timeout."
+    },
+    {
+      "slug": "sop-release-rollback",
+      "title": "SOP: Safe release rollback and feature flag disable",
+      "source_type": "sop",
+      "source_ref": "kb/sops/release-rollback.md",
+      "tags": ["deployment", "rollback", "release", "feature-flag"],
+      "content": "# SOP: Release rollback\n\n## When to roll back\n\nRoll back a deployment when a release causes an error rate above 2 percent, latency regression above 30 percent, or a failed canary analysis. During an incident the incident commander approves the rollback before execution.\n\n## Procedure\n\n1. Announce the rollback in the incident channel and record the current release tag.\n2. Disable feature flags introduced by the release first: `sentinel-ctl flags disable <flag-name>`. Disabling a feature flag is faster than a full deployment rollback and safe when the change is behind a flag.\n3. If the issue persists, roll back the deployment to the previous image tag with `kubectl rollout undo deployment/<service>` or the pipeline command `sentinel-ctl release rollback --service <service> --to <previous-tag>`.\n4. Watch the canary error rate and latency for five minutes.\n5. Confirm the rollout status with `kubectl rollout status deployment/<service>` and verify error rate is below 0.5 percent.\n6. Add a note to the incident timeline with the rolled-back version and the reason.\n\n## Do not\n\n- Do not roll back a database migration automatically; use the migration rollback plan reviewed in the change request.\n- Do not roll back and redeploy at the same time; allow the first rollout to settle.\n\n## After the rollback\n\nKeep the bad image available for investigation, open a follow-up ticket, and attach logs to the incident. The release manager owns the post-incident review of the pipeline gate."
+    },
+    {
+      "slug": "internal-note-kafka-consumer-lag",
+      "title": "Internal note: Kafka consumer lag and dead letter queue recovery",
+      "source_type": "internal_note",
+      "source_ref": "kb/notes/kafka-consumer-lag.md",
+      "tags": ["queue", "kafka", "consumer", "lag"],
+      "content": "# Kafka consumer lag: what to check\n\n## Symptoms\n\n- Order events arrive late or not at all at downstream services.\n- Consumer group lag metric increases steadily for one or more partitions.\n- Processing workers show rebalance loops or repeated `CommitFailedException` errors.\n\n## Diagnosis\n\n1. Compare lag per partition: a single hot partition usually means a skewed key such as a large customer id.\n2. Check whether workers are rebalancing repeatedly. Rebalancing is often caused by long processing time beyond `max.poll.interval.ms` or a crash loop.\n3. Inspect the dead letter queue topic for poison messages that fail deserialization or business validation.\n\n## Recovery\n\n- Scale consumers only up to the number of partitions; more consumers stay idle.\n- Increase `max.poll.records` or batch size to raise throughput when processing is fast and the lag is wide.\n- For poison messages, fix the payload handler and replay dead letter queue messages with the replay tool after validation in staging.\n- Increase partition count for future events only when the hot key can be split; existing events keep their partition.\n\n## Verification\n\nLag returns to below 1000 messages per partition and returns to near zero during low traffic. Dead letter queue depth does not grow for 30 minutes."
+    }
+  ],
+  "queries": [
+    {
+      "id": "q01",
+      "query": "order-service pods keep restarting with OOMKilled and heap growth",
+      "expected": ["runbook-order-service-memory"],
+      "expected_keywords": {"runbook-order-service-memory": ["OOMKilled", "heap"]}
+    },
+    {
+      "id": "q02",
+      "query": "payments API p99 latency high, database connection pool exhausted",
+      "expected": ["runbook-payments-database-latency", "vendor-postgres-pgbouncer"],
+      "expected_keywords": {"runbook-payments-database-latency": ["connection pool", "p99"]}
+    },
+    {
+      "id": "q03",
+      "query": "users get 502 bad gateway from api-gateway, upstream connection refused",
+      "expected": ["runbook-gateway-5xx"],
+      "expected_keywords": {"runbook-gateway-5xx": ["502 Bad Gateway", "connection refused"]}
+    },
+    {
+      "id": "q04",
+      "query": "TLS handshake failures after certificate expiry",
+      "expected": ["postmortem-cert-expiry"],
+      "expected_keywords": {"postmortem-cert-expiry": ["TLS handshake", "expired"]}
+    },
+    {
+      "id": "q05",
+      "query": "redis cache evictions causing database overload",
+      "expected": ["postmortem-cache-outage"],
+      "expected_keywords": {"postmortem-cache-outage": ["eviction", "database"]}
+    },
+    {
+      "id": "q06",
+      "query": "how do I roll back a bad deployment safely",
+      "expected": ["sop-release-rollback"],
+      "expected_keywords": {"sop-release-rollback": ["roll back", "rollback"]}
+    },
+    {
+      "id": "q07",
+      "query": "kafka consumer lag keeps growing on order events",
+      "expected": ["internal-note-kafka-consumer-lag"],
+      "expected_keywords": {"internal-note-kafka-consumer-lag": ["consumer lag", "partitions"]}
+    },
+    {
+      "id": "q08",
+      "query": "where is telemetry collected and how are alerts routed",
+      "expected": ["architecture-overview"],
+      "expected_keywords": {"architecture-overview": ["Prometheus", "Alertmanager"]}
+    },
+    {
+      "id": "q09",
+      "query": "memory leak in the checkout worker",
+      "expected": ["runbook-order-service-memory"],
+      "expected_keywords": {"runbook-order-service-memory": ["memory leak"]}
+    },
+    {
+      "id": "q10",
+      "query": "pgbouncer transaction pool mode settings for postgres",
+      "expected": ["vendor-postgres-pgbouncer"],
+      "expected_keywords": {"vendor-postgres-pgbouncer": ["transaction", "pool_mode"]}
+    },
+    {
+      "id": "q11",
+      "query": "5xx spike on the gateway after a deploy, should we disable a feature flag",
+      "expected": ["runbook-gateway-5xx", "sop-release-rollback"],
+      "expected_keywords": {"sop-release-rollback": ["feature flag"]}
+    },
+    {
+      "id": "q12",
+      "query": "slow postgres queries locking the payments table",
+      "expected": ["runbook-payments-database-latency"],
+      "expected_keywords": {"runbook-payments-database-latency": ["row locks", "pg_stat_activity"]}
+    },
+    {
+      "id": "q13",
+      "query": "cert-manager renewal failed and the certificate is not ready",
+      "expected": ["postmortem-cert-expiry"],
+      "expected_keywords": {"postmortem-cert-expiry": ["cert-manager"]}
+    },
+    {
+      "id": "q14",
+      "query": "replay dead letter queue messages for failed order events",
+      "expected": ["internal-note-kafka-consumer-lag"],
+      "expected_keywords": {"internal-note-kafka-consumer-lag": ["dead letter queue"]}
+    },
+    {
+      "id": "q15",
+      "query": "service dependencies and how correlated alerts become incidents",
+      "expected": ["architecture-overview"],
+      "expected_keywords": {"architecture-overview": ["dependencies", "correlated"]}
+    },
+    {
+      "id": "q16",
+      "query": "checkout slow after catalog cache hit rate dropped",
+      "expected": ["postmortem-cache-outage"],
+      "expected_keywords": {"postmortem-cache-outage": ["cache hit rate"]}
+    },
+    {
+      "id": "q17",
+      "query": "containers getting killed because they run out of memory",
+      "expected": ["runbook-order-service-memory"],
+      "expected_keywords": {"runbook-order-service-memory": ["OOMKilled"]}
+    },
+    {
+      "id": "q18",
+      "query": "clients see slow responses when the data store runs out of connections",
+      "expected": ["runbook-payments-database-latency", "vendor-postgres-pgbouncer"],
+      "expected_keywords": {"runbook-payments-database-latency": ["connection pool"]}
+    },
+    {
+      "id": "q19",
+      "query": "server certificates no longer valid and handshakes fail",
+      "expected": ["postmortem-cert-expiry"],
+      "expected_keywords": {"postmortem-cert-expiry": ["TLS handshake"]}
+    },
+    {
+      "id": "q20",
+      "query": "backlog of messages waiting in the broker",
+      "expected": ["internal-note-kafka-consumer-lag"],
+      "expected_keywords": {"internal-note-kafka-consumer-lag": ["lag"]}
+    }
+  ]
+}

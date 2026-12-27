@@ -1,0 +1,196 @@
+{
+  "model_name": "predictive-risk-anomaly",
+  "model_version": "m11-deterministic-v1",
+  "algorithm": "seasonal linear trend + robust seasonal profile + probability threshold",
+  "dataset_name": "synthetic-controlled-v1",
+  "seed": 42,
+  "parameters": {
+    "horizon_hours": 24,
+    "warmup_hours": 72,
+    "checkpoint_every_hours": 6,
+    "probability_threshold": 0.5
+  },
+  "metrics": {
+    "true_positive": 19,
+    "false_positive": 0,
+    "true_negative": 177,
+    "false_negative": 4,
+    "precision": 1.0,
+    "recall": 0.8261,
+    "f1": 0.9048,
+    "false_positive_rate": 0.0,
+    "checkpoints": 200,
+    "scenarios": [
+      "disk_ramp",
+      "memory_ramp",
+      "cpu_ramp",
+      "error_rate_ramp",
+      "healthy_control"
+    ],
+    "mean_lead_time_minutes": 644.2,
+    "forecast_mae": 3.1932,
+    "forecast_mape_percent": 10.499,
+    "interval_coverage": 0.735,
+    "brier_score": 0.0289,
+    "calibration_bins": [
+      {
+        "range": "0-20%",
+        "samples": 180,
+        "mean_predicted": 0.0,
+        "observed_frequency": 0.022
+      },
+      {
+        "range": "40-60%",
+        "samples": 7,
+        "mean_predicted": 0.53,
+        "observed_frequency": 0.857
+      },
+      {
+        "range": "60-80%",
+        "samples": 3,
+        "mean_predicted": 0.715,
+        "observed_frequency": 1.0
+      },
+      {
+        "range": "80-100%",
+        "samples": 10,
+        "mean_predicted": 0.945,
+        "observed_frequency": 1.0
+      }
+    ],
+    "anomaly_precision": 1.0,
+    "anomaly_recall": 0.875,
+    "anomaly_f1": 0.9333,
+    "anomaly_false_positive_rate": 0.0,
+    "anomaly_suppressed_spikes": 4,
+    "anomaly_isolated_spikes": 2,
+    "drift_cases_correct": 3,
+    "drift_cases": {
+      "stable": {
+        "psi": 0.0284,
+        "classified": "stable",
+        "correct": true
+      },
+      "watch": {
+        "psi": 0.1596,
+        "classified": "watch",
+        "correct": true
+      },
+      "drift": {
+        "psi": 0.644,
+        "classified": "drift",
+        "correct": true
+      }
+    }
+  },
+  "baseline_metrics": {
+    "baselines": [
+      {
+        "true_positive": 5,
+        "false_positive": 0,
+        "true_negative": 177,
+        "false_negative": 18,
+        "precision": 1.0,
+        "recall": 0.2174,
+        "f1": 0.3571,
+        "false_positive_rate": 0.0,
+        "name": "static_threshold",
+        "mean_lead_time_minutes": 348.0
+      },
+      {
+        "true_positive": 11,
+        "false_positive": 53,
+        "true_negative": 124,
+        "false_negative": 12,
+        "precision": 0.1719,
+        "recall": 0.4783,
+        "f1": 0.2529,
+        "false_positive_rate": 0.2994,
+        "name": "naive_last_delta_extrapolation"
+      }
+    ]
+  },
+  "gate_results": {
+    "precision": {
+      "value": 1.0,
+      "rule": {
+        "min": 0.7
+      },
+      "passed": true
+    },
+    "recall": {
+      "value": 0.8261,
+      "rule": {
+        "min": 0.7
+      },
+      "passed": true
+    },
+    "f1": {
+      "value": 0.9048,
+      "rule": {
+        "min": 0.7
+      },
+      "passed": true
+    },
+    "false_positive_rate": {
+      "value": 0.0,
+      "rule": {
+        "max": 0.2
+      },
+      "passed": true
+    },
+    "interval_coverage": {
+      "value": 0.735,
+      "rule": {
+        "min": 0.5
+      },
+      "passed": true
+    },
+    "brier_score": {
+      "value": 0.0289,
+      "rule": {
+        "max": 0.25
+      },
+      "passed": true
+    },
+    "forecast_mape_percent": {
+      "value": 10.499,
+      "rule": {
+        "max": 12.0
+      },
+      "passed": true
+    },
+    "anomaly_precision": {
+      "value": 1.0,
+      "rule": {
+        "min": 0.7
+      },
+      "passed": true
+    },
+    "anomaly_recall": {
+      "value": 0.875,
+      "rule": {
+        "min": 0.7
+      },
+      "passed": true
+    },
+    "anomaly_false_positive_rate": {
+      "value": 0.0,
+      "rule": {
+        "max": 0.1
+      },
+      "passed": true
+    },
+    "drift_cases_correct": {
+      "value": 3,
+      "rule": {
+        "min": 3
+      },
+      "passed": true
+    }
+  },
+  "passed_gate": true,
+  "sample_count": 200,
+  "duration_ms": 1570,
+  "scope_note": "Measured on seeded synthetic datasets only; not production accuracy."
+}
