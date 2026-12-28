@@ -1,6 +1,6 @@
 # SENTINEL — Engineering status
 
-Last updated: 2026-12-28 (Milestone 15 complete; Milestone 16 Phase 1 design and Phase 2 planning complete, implementation not started)
+Last updated: 2026-12-28 (Milestone 15 complete; Milestone 16 Phase 1 design, Phase 2 planning and P0 contract freeze complete, implementation not started)
 
 This file reflects the repository state at the timestamp above. Evidence means a command run
 on the current code; anything else is marked as not verified.
@@ -24,9 +24,9 @@ on the current code; anything else is marked as not verified.
 | M13 | Digital operations twin and simulation lab | VERIFIED | `docs/milestone-13-design.md`; `tests/test_twin_simulation.py`; Simulation Lab page at `/simulation` |
 | M14 | SRE intelligence (SLOs, error budgets, burn-rate alerts) | VERIFIED | `docs/milestone-14-design.md`; `tests/test_sre.py` (15 tests); SRE pages at `/sre`, `/sre/reports`; migration `b8c4d2e6f901` |
 | M15 | Incident Command Center | VERIFIED | `docs/milestone-15-design.md`; `tests/test_command.py` (14 tests, including 2 concurrency regression tests); pages at `/command`, `/command/settings`, `/incidents/:incidentId/command`; migration `fa34b07874e6` |
-| M16 | Reliability engineering, resilience and disaster recovery | PHASE 2 PLANNING COMPLETE / IMPLEMENTATION NOT STARTED | Phase 1: `docs/milestone-16-design.md`, `docs/milestone-16-data-model.md`, `docs/milestone-16-api-spec.md`, `docs/milestone-16-implementation-roadmap.md`. Phase 2: `docs/milestone-16-phase2-architecture-review.md`, `docs/milestone-16-phase2-technical-specification.md`, `docs/milestone-16-phase2-dependency-matrix.md`, `docs/milestone-16-phase2-testing-strategy.md`, `docs/milestone-16-phase2-risk-register.md`; planning documents only, no code, migration, route, schema, test or UI exists yet |
+| M16 | Reliability engineering, resilience and disaster recovery | P0 COMPLETE / CONTRACTS FROZEN / IMPLEMENTATION NOT STARTED | Phase 1: `docs/milestone-16-design.md`, `docs/milestone-16-data-model.md`, `docs/milestone-16-api-spec.md`, `docs/milestone-16-implementation-roadmap.md`. Phase 2: `docs/milestone-16-phase2-architecture-review.md`, `docs/milestone-16-phase2-technical-specification.md`, `docs/milestone-16-phase2-dependency-matrix.md`, `docs/milestone-16-phase2-testing-strategy.md`, `docs/milestone-16-phase2-risk-register.md`. P0: `docs/milestone-16-p0-contract-freeze.md` (AD-01–AD-10 confirmed, PC-01–PC-11 accepted, 17 conflicts resolved as CR-01–CR-17, 21 tables / 93 endpoints / 12 workflows / 10 pages / 5 permissions frozen); planning documents only, no code, migration, route, schema, test or UI exists yet |
 
-## Milestone 16 — Phase 1 design and Phase 2 planning complete, implementation not started
+## Milestone 16 — Phase 1 design, Phase 2 planning and P0 contract freeze complete, implementation not started
 
 - Phase 1 and Phase 2 delivered documents only; no application, migration, route, schema,
   test or frontend source file was changed and no dependency was added.
@@ -60,11 +60,19 @@ on the current code; anything else is marked as not verified.
     frontend, safety and E2E tests, CI gates and definition of done.
   - `docs/milestone-16-phase2-risk-register.md` — 30 risks, decisions (AD-01–AD-10) and
     proposed-change traceability (PC-01–PC-11).
+- P0 contract confirmation document (documents only; no code, migration, route, schema, test
+  or UI):
+  - `docs/milestone-16-p0-contract-freeze.md` — AD-01–AD-10 confirmed, PC-01–PC-11 accepted
+    (PC-04/PC-07 clarified, PC-08 amended), CR-01–CR-17 conflict resolutions, P0 idempotency
+    column amendment (columns only; still 21 tables), authoritative state transitions,
+    API contract (93 endpoints, 44 POST idempotent, 5 permissions), workflow/security
+    freeze, 12 workflows and 10 pages verified.
 - Design boundary: M16 records, verifies and simulates; it does not execute infrastructure
   changes, fail over production services, inject real faults or store backup payloads or
   credentials.
-- Implementation status: every P0–P9 phase is open. Nothing in the proposed data model or
-  API is available at runtime.
+- Implementation status: P0 is complete (contracts frozen in
+  `docs/milestone-16-p0-contract-freeze.md`); P1–P9 remain open. Nothing in the proposed
+  data model or API is available at runtime.
 
 ## Milestone 15 — what exists
 
