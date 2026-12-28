@@ -74,11 +74,23 @@ class Permission(str, Enum):
     INTEGRATIONS_OPERATE = "integrations:operate"
     INTEGRATIONS_TOOL_ADMIN = "integrations:tool_admin"
 
+    SRE_READ = "sre:read"
+    SRE_WRITE = "sre:write"
+    SRE_EVALUATE = "sre:evaluate"
+    SRE_REPORT = "sre:report"
+
     TWIN_READ = "twin:read"
     TWIN_WRITE = "twin:write"
     SIMULATION_READ = "simulation:read"
     SIMULATION_RUN = "simulation:run"
     SIMULATION_EVALUATE = "simulation:evaluate"
+
+    COMMAND_READ = "command:read"
+    COMMAND_OPERATE = "command:operate"
+    COMMAND_ESCALATION_MANAGE = "command:escalation_manage"
+    COMMAND_COMMS_APPROVE = "command:comms_approve"
+    COMMAND_COMMS_SEND = "command:comms_send"
+    COMMAND_POSTMORTEM_MANAGE = "command:postmortem_manage"
 
 
 class Role(str, Enum):
@@ -122,9 +134,11 @@ _READ_ONLY = {
     Permission.EXECUTION_READ,
     Permission.ORCHESTRATION_READ,
     Permission.PREDICTIVE_READ,
+    Permission.SRE_READ,
     Permission.INTEGRATIONS_READ,
     Permission.TWIN_READ,
     Permission.SIMULATION_READ,
+    Permission.COMMAND_READ,
 }
 
 _AUDITOR = _READ_ONLY | {
@@ -154,14 +168,22 @@ _OPERATIONS = _READ_ONLY | {
     Permission.ORCHESTRATION_OPERATE,
     Permission.PREDICTIVE_RUN,
     Permission.PREDICTIVE_FEEDBACK,
+    Permission.SRE_WRITE,
+    Permission.SRE_EVALUATE,
+    Permission.SRE_REPORT,
     Permission.INTEGRATIONS_WRITE,
     Permission.INTEGRATIONS_OPERATE,
     Permission.TWIN_WRITE,
     Permission.SIMULATION_RUN,
     Permission.SIMULATION_EVALUATE,
+    Permission.COMMAND_OPERATE,
+    Permission.COMMAND_POSTMORTEM_MANAGE,
 }
 
 _SRE_LEAD = _OPERATIONS | {
+    Permission.COMMAND_ESCALATION_MANAGE,
+    Permission.COMMAND_COMMS_APPROVE,
+    Permission.COMMAND_COMMS_SEND,
     Permission.INTEGRATIONS_SECRETS,
     Permission.INTEGRATIONS_TOOL_ADMIN,
     Permission.SERVICES_DELETE,
@@ -192,9 +214,14 @@ _RESPONDER = {
     Permission.ORCHESTRATION_OPERATE,
     Permission.PREDICTIVE_READ,
     Permission.PREDICTIVE_FEEDBACK,
+    Permission.SRE_READ,
+    Permission.SRE_EVALUATE,
     Permission.INTEGRATIONS_OPERATE,
     Permission.TWIN_READ,
     Permission.SIMULATION_READ,
+    Permission.COMMAND_READ,
+    Permission.COMMAND_OPERATE,
+    Permission.COMMAND_POSTMORTEM_MANAGE,
 }
 
 _ADMIN = set(Permission)

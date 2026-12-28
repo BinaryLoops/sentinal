@@ -101,6 +101,14 @@ class Settings(BaseSettings):
     integration_worker_enabled: bool = True
     integration_worker_interval_seconds: int = 30
 
+    # Milestone 14: SRE intelligence, SLO evaluation and burn-rate alerting worker.
+    sre_scheduler_enabled: bool = True
+    sre_scheduler_interval_seconds: int = 30
+
+    # Milestone 15: Incident Command Center escalation timeout worker.
+    command_scheduler_enabled: bool = True
+    command_scheduler_interval_seconds: int = 30
+
     # Milestone 8: enterprise security, governance and compliance.
     access_token_expire_minutes: int = 60
     auth_max_failed_attempts: int = 5

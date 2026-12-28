@@ -1,4 +1,19 @@
 from app.models.alert import Alert
+from app.models.command import (
+    CommandAuditEvent,
+    CommunicationTemplate,
+    EscalationPolicy,
+    IncidentCommandAssignment,
+    IncidentComment,
+    IncidentCommunication,
+    IncidentDecision,
+    IncidentEscalation,
+    IncidentEscalationLevel,
+    IncidentHandover,
+    IncidentPostmortem,
+    IncidentTimelineEvent,
+    PostmortemActionItem,
+)
 from app.models.execution import (
     ExecutionLog,
     ExecutionRun,
@@ -82,6 +97,16 @@ from app.models.security import (
     UserSession,
 )
 from app.models.service import Service
+from app.models.slo import (
+    BurnRateSample,
+    ReliabilityReport,
+    SLO,
+    SLOAlert,
+    SLOAlertTransition,
+    SLOBudgetSnapshot,
+    SLOIncidentLink,
+    SLOVersion,
+)
 from app.models.twin import (
     SimulationEvaluation,
     SimulationRun,
@@ -104,6 +129,19 @@ __all__ = [
     "McpToolPolicy",
     "WebhookEvent",
     "Alert",
+    "CommandAuditEvent",
+    "CommunicationTemplate",
+    "EscalationPolicy",
+    "IncidentCommandAssignment",
+    "IncidentComment",
+    "IncidentCommunication",
+    "IncidentDecision",
+    "IncidentEscalation",
+    "IncidentEscalationLevel",
+    "IncidentHandover",
+    "IncidentPostmortem",
+    "IncidentTimelineEvent",
+    "PostmortemActionItem",
     "DetectionConfig",
     "DetectionEvent",
     "Incident",
@@ -156,4 +194,12 @@ __all__ = [
     "SimulationScenario",
     "TwinDependency",
     "TwinResource",
+    "BurnRateSample",
+    "ReliabilityReport",
+    "SLO",
+    "SLOAlert",
+    "SLOAlertTransition",
+    "SLOBudgetSnapshot",
+    "SLOIncidentLink",
+    "SLOVersion",
 ]

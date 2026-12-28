@@ -79,6 +79,7 @@ class AlertSource(str, Enum):
     telemetry = "telemetry"
     alertmanager = "alertmanager"
     manual = "manual"
+    sre = "sre"
 
 
 class AlertRule(str, Enum):
@@ -95,6 +96,8 @@ class AlertRule(str, Enum):
     forecast = "forecast"
     missing_telemetry = "missing_telemetry"
     dependency = "dependency"
+    slo_burn_rate = "slo_burn_rate"
+    error_budget_exhausted = "error_budget_exhausted"
 
 
 class DetectionKind(str, Enum):
@@ -463,3 +466,229 @@ class SimulationCategory(str, Enum):
 class SimulationStatus(str, Enum):
     completed = "completed"
     failed = "failed"
+
+
+class SLIType(str, Enum):
+    availability = "availability"
+    latency = "latency"
+    error_rate = "error_rate"
+    throughput = "throughput"
+    processing = "processing"
+    custom = "custom"
+
+
+class SLODataSource(str, Enum):
+    service_checks = "service_checks"
+    telemetry_metric = "telemetry_metric"
+
+
+class MetricComparator(str, Enum):
+    gte = ">="
+    gt = ">"
+    lte = "<="
+    lt = "<"
+    eq = "=="
+
+
+class ErrorBudgetStatus(str, Enum):
+    healthy = "healthy"
+    warning = "warning"
+    critical = "critical"
+    exhausted = "exhausted"
+    insufficient_data = "insufficient_data"
+
+
+class DataQualityStatus(str, Enum):
+    ok = "ok"
+    partial = "partial"
+    stale = "stale"
+    missing = "missing"
+    invalid = "invalid"
+
+
+class SLOAlertRule(str, Enum):
+    fast_burn = "fast_burn"
+    slow_burn = "slow_burn"
+    ticket_burn = "ticket_burn"
+    budget_exhausted = "budget_exhausted"
+
+
+class SLOAlertStatus(str, Enum):
+    ok = "ok"
+    pending = "pending"
+    firing = "firing"
+    suppressed = "suppressed"
+    resolved = "resolved"
+
+
+class ReliabilityReportType(str, Enum):
+    weekly = "weekly"
+    monthly = "monthly"
+    budget_consumption = "budget_consumption"
+    service_comparison = "service_comparison"
+    incident_impact = "incident_impact"
+    reliability_trend = "reliability_trend"
+
+
+class IncidentSLOImpactStatus(str, Enum):
+    open = "open"
+    resolved = "resolved"
+
+
+class CommandRole(str, Enum):
+    incident_commander = "incident_commander"
+    deputy_commander = "deputy_commander"
+    communications_lead = "communications_lead"
+    technical_lead = "technical_lead"
+    scribe = "scribe"
+    liaison = "liaison"
+    observer = "observer"
+
+
+class CommandAssignmentStatus(str, Enum):
+    active = "active"
+    released = "released"
+    transferred = "transferred"
+
+
+class TimelineEventType(str, Enum):
+    incident_created = "incident_created"
+    status_changed = "status_changed"
+    severity_changed = "severity_changed"
+    assignment_changed = "assignment_changed"
+    note = "note"
+    comment = "comment"
+    decision = "decision"
+    role_change = "role_change"
+    escalation = "escalation"
+    communication = "communication"
+    external_update = "external_update"
+    handover = "handover"
+    postmortem = "postmortem"
+    link = "link"
+    evidence = "evidence"
+    investigation = "investigation"
+    rca = "rca"
+    remediation = "remediation"
+    execution = "execution"
+    recovery = "recovery"
+    system = "system"
+
+
+class TimelineVisibility(str, Enum):
+    internal = "internal"
+    responders = "responders"
+    stakeholders = "stakeholders"
+    public = "public"
+
+
+class TimelineSource(str, Enum):
+    human = "human"
+    system = "system"
+    ai = "ai"
+    integration = "integration"
+
+
+class CommentAuthorType(str, Enum):
+    human = "human"
+    ai = "ai"
+    system = "system"
+
+
+class EscalationMatchMode(str, Enum):
+    all = "all"
+    any = "any"
+
+
+class EscalationTrigger(str, Enum):
+    manual = "manual"
+    severity = "severity"
+    unassigned = "unassigned"
+    no_acknowledgement = "no_acknowledgement"
+    unresolved_time = "unresolved_time"
+    slo_risk = "slo_risk"
+    repeated_failures = "repeated_failures"
+    failed_remediation = "failed_remediation"
+
+
+class EscalationStatus(str, Enum):
+    open = "open"
+    acknowledged = "acknowledged"
+    resolved = "resolved"
+    exhausted = "exhausted"
+    cancelled = "cancelled"
+
+
+class EscalationLevelStatus(str, Enum):
+    pending = "pending"
+    notified = "notified"
+    acknowledged = "acknowledged"
+    timed_out = "timed_out"
+    skipped = "skipped"
+
+
+class CommunicationStatus(str, Enum):
+    draft = "draft"
+    pending_approval = "pending_approval"
+    approved = "approved"
+    rejected = "rejected"
+    sent = "sent"
+    cancelled = "cancelled"
+
+
+class CommunicationChannel(str, Enum):
+    email = "email"
+    status_page = "status_page"
+    slack = "slack"
+    sms = "sms"
+    webhook = "webhook"
+    internal = "internal"
+
+
+class CommunicationCategory(str, Enum):
+    initial_notice = "initial_notice"
+    status_update = "status_update"
+    stakeholder_update = "stakeholder_update"
+    technical_update = "technical_update"
+    resolution = "resolution"
+    post_incident = "post_incident"
+
+
+class CommunicationDeliveryStatus(str, Enum):
+    not_sent = "not_sent"
+    recorded = "recorded"
+
+
+class DecisionStatus(str, Enum):
+    proposed = "proposed"
+    accepted = "accepted"
+    rejected = "rejected"
+    superseded = "superseded"
+
+
+class HandoverStatus(str, Enum):
+    pending = "pending"
+    accepted = "accepted"
+    rejected = "rejected"
+    cancelled = "cancelled"
+
+
+class PostmortemStatus(str, Enum):
+    draft = "draft"
+    in_review = "in_review"
+    approved = "approved"
+    published = "published"
+
+
+class ActionItemStatus(str, Enum):
+    open = "open"
+    in_progress = "in_progress"
+    completed = "completed"
+    cancelled = "cancelled"
+
+
+class ActionItemPriority(str, Enum):
+    low = "low"
+    medium = "medium"
+    high = "high"
+    critical = "critical"

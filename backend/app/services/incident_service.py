@@ -180,8 +180,23 @@ class IncidentService:
             actor=actor,
             metadata=metadata,
         )
+        self._link_slo_impact(incident, opened=True)
         self.db.commit()
         return self.incidents.get(incident.id)
+
+    def _link_slo_impact(self, incident: Incident, *, opened: bool = False, resolved: bool = False) -> None:
+        try:
+            from app.services.sre_service import SREService
+
+            service = SREService(self.db)
+            if opened:
+                service.on_incident_opened(incident)
+            if resolved:
+                service.on_incident_resolved(incident)
+        except Exception:  # noqa: BLE001 - SLO linkage must not block incident handling
+            import logging
+
+            logging.getLogger("sentinel.incidents").exception("Failed to update SLO impact links")
 
     # ---- updates ---------------------------------------------------------------
 
@@ -281,6 +296,8 @@ class IncidentService:
             to_status=target,
             metadata={"resolution_summary": data.resolution_summary} if data.resolution_summary else None,
         )
+        if target in (IncidentStatus.resolved, IncidentStatus.closed):
+            self._link_slo_impact(incident, resolved=True)
         self.db.commit()
         return self._fresh_detail(incident_id)
 

@@ -414,6 +414,42 @@ class RootCauseAnalyzer:
             )
         evidence.extend(history_evidence)
 
+        # -- SLO / error-budget context ------------------------------------------------
+        try:
+            from app.services.sre_service import SREService
+
+            slo_context = SREService(self.db).slo_context_for_incident(incident)
+        except Exception:  # noqa: BLE001 - SLO context is supporting evidence only
+            slo_context = {"linked_slos": [], "note": ""}
+        slo_evidence: list[EvidenceItem] = []
+        for index, entry in enumerate(slo_context.get("linked_slos", []), start=1):
+            slo_evidence.append(
+                EvidenceItem(
+                    id=f"ev-slo-{index}",
+                    type="slo",
+                    source="sre / error budget",
+                    summary=(
+                        f"SLO '{entry['slo_name']}' ({entry['target_percent']}% over {entry['window_days']}d): "
+                        f"{entry['bad_events']}/{entry['total_events']} bad events during incident, "
+                        f"estimated budget impact {entry['estimated_budget_minutes']} min, "
+                        f"threatens objective: {'yes' if entry['threatens_objective'] else 'no'}"
+                    ),
+                    observed_at=_iso(ensure_aware(incident.created_at)),
+                    value=entry.get("peak_burn_rate"),
+                    details={
+                        **entry,
+                        "note": "Correlational link based on same-service time overlap; not causal proof.",
+                    },
+                )
+            )
+        evidence.extend(slo_evidence)
+        if slo_context.get("linked_slos") and any(
+            not entry.get("evidence_sufficient") for entry in slo_context["linked_slos"]
+        ):
+            missing.append(
+                "Some incident-to-SLO links lack observed bad-event telemetry, so budget impact is not confirmed."
+            )
+
         # -- missing information -------------------------------------------------------
         if not target_ids:
             missing.append("No telemetry target is linked to the affected service, so resource metrics were unavailable.")
@@ -421,6 +457,8 @@ class RootCauseAnalyzer:
             missing.append("No metric samples were stored for the affected targets in the incident window.")
         if not alerts:
             missing.append("No alerts are linked to this incident; it was created manually.")
+        if incident.service_id is not None and not slo_context.get("linked_slos"):
+            missing.append("No active SLOs are linked to the affected service, so SLO impact is unknown.")
         missing.append("No change or deployment feed is connected, so recent changes could not be checked.")
         missing.append("Log data is not collected by SENTINEL, so logs could not be inspected.")
         if any(

@@ -1,5 +1,31 @@
 import { api } from './client';
 import type {
+  ActionItemPriority,
+  ActionItemStatus,
+  CommandAssignment,
+  CommandAuditEvent,
+  CommandComment,
+  CommandDecision,
+  CommandOverview,
+  CommandRole,
+  CommandRolesState,
+  CommandWorkspace,
+  CommunicationCreatePayload,
+  CommunicationTemplate,
+  EscalationPolicy,
+  EscalationPolicyPayload,
+  EscalationTickResult,
+  IncidentCommunication,
+  IncidentEscalation,
+  IncidentHandover,
+  IncidentImpactItem,
+  IncidentPostmortem,
+  PostmortemActionItem,
+  TimelineCreatePayload,
+  TimelineEvent,
+  TimelineListResponse,
+} from './types';
+import type {
   CapacityReport,
   EvaluationRow,
   EvaluationRunResult,
@@ -13,6 +39,25 @@ import type {
   TwinResource,
   TwinTopology,
   WhatIfResult,
+  BudgetResult,
+  BurnSample,
+  BudgetSnapshot,
+  EvaluateDueResult,
+  EvaluationResult,
+  RecalculateResult,
+  ReliabilityReport,
+  ReportPayload,
+  SLO,
+  SLODetail,
+  SLOListItem,
+  SLOPayload,
+  SREOverview,
+  SREViolation,
+  ServiceRisk,
+  RecommendationItem,
+  SLOAlertTransition,
+  SLOIncidentLink,
+  SLOVersion,
   AlertGroup,
   AlertItem,
   AlertSeverity,
@@ -421,4 +466,301 @@ export const twinApi = {
   } = {}) => api.get<CapacityReport>('/twin/capacity', params),
   runEvaluation: (seed = 42) => api.post<EvaluationRunResult>('/twin/evaluations/run', { seed }),
   evaluations: (limit = 100) => api.get<EvaluationRow[]>('/twin/evaluations', { limit }),
+};
+
+export const sreApi = {
+  overview: () => api.get<SREOverview>('/sre/overview'),
+  violations: (limit = 50) => api.get<SREViolation[]>('/sre/violations', { limit }),
+  services: () => api.get<ServiceRisk[]>('/sre/risks/services'),
+  recommendations: () => api.get<RecommendationItem[]>('/sre/recommendations'),
+  listSLOs: (params: { status?: string; sli_type?: string; service_id?: string; limit?: number; offset?: number } = {}) =>
+    api.get<Page<SLOListItem>>('/sre/slos', params),
+  createSLO: (payload: SLOPayload) => api.post<SLO>('/sre/slos', payload),
+  getSLO: (id: string) => api.get<SLODetail>(`/sre/slos/${id}`),
+  updateSLO: (id: string, payload: Partial<SLOPayload>) => api.patch<SLO>(`/sre/slos/${id}`, payload),
+  deleteSLO: (id: string) => api.delete<void>(`/sre/slos/${id}`),
+  versions: (id: string, limit = 50) => api.get<SLOVersion[]>(`/sre/slos/${id}/versions`, { limit }),
+  budget: (id: string) => api.get<BudgetResult>(`/sre/slos/${id}/budget`),
+  history: (id: string, params: { limit?: number; offset?: number } = {}) =>
+    api.get<BudgetSnapshot[]>(`/sre/slos/${id}/snapshots`, params),
+  evaluate: (id: string) => api.post<EvaluationResult>(`/sre/slos/${id}/evaluate`, {}),
+  recalculate: (id: string, start: string, end: string, step_hours = 1) =>
+    api.post<RecalculateResult>(`/sre/slos/${id}/recalculate`, { start, end, step_hours }),
+  alertHistory: (id: string, limit = 100) => api.get<SLOAlertTransition[]>(`/sre/slos/${id}/alert-history`, { limit }),
+  burnHistory: (id: string, limit = 100) => api.get<BurnSample[]>(`/sre/slos/${id}/burn-history`, { limit }),
+  incidents: (id: string) => api.get<SLOIncidentLink[]>(`/sre/slos/${id}/incidents`),
+  incidentImpacts: (limit = 200) => api.get<IncidentImpactItem[]>('/sre/incident-impacts', { limit }),
+  evaluateDue: () => api.post<EvaluateDueResult>('/sre/evaluate', {}),
+  reports: (params: { report_type?: string; service_id?: string; limit?: number; offset?: number } = {}) =>
+    api.get<Page<ReliabilityReport>>('/sre/reports', params),
+  createReport: (payload: ReportPayload) => api.post<ReliabilityReport>('/sre/reports', payload),
+  getReport: (id: string) => api.get<ReliabilityReport>(`/sre/reports/${id}`),
+};
+
+
+
+// ---------------------------------------------------------------------------
+// Milestone 15: Incident Command Center (/command/*)
+// ---------------------------------------------------------------------------
+
+export function newIdempotencyKey(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  return `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export const commandApi = {
+  overview: (signal?: AbortSignal) => api.get<CommandOverview>('/command/overview', undefined, signal),
+  workspace: (incidentId: string, signal?: AbortSignal) =>
+    api.get<CommandWorkspace>(`/command/incidents/${incidentId}/workspace`, undefined, signal),
+
+  timeline: (
+    incidentId: string,
+    params: {
+      event_type?: string;
+      visibility?: string;
+      pinned?: boolean;
+      order?: 'asc' | 'desc';
+      limit?: number;
+      cursor?: string;
+    } = {},
+    signal?: AbortSignal,
+  ) => api.get<TimelineListResponse>(`/command/incidents/${incidentId}/timeline`, params, signal),
+  createTimelineEntry: (incidentId: string, payload: TimelineCreatePayload) =>
+    api.post<TimelineEvent>(`/command/incidents/${incidentId}/timeline`, {
+      ...payload,
+      idempotency_key: payload.idempotency_key ?? newIdempotencyKey(),
+    }),
+  correctTimelineEntry: (
+    incidentId: string,
+    eventId: string,
+    payload: { title?: string; body: string; visibility?: string },
+  ) => api.post<TimelineEvent>(`/command/incidents/${incidentId}/timeline/${eventId}/corrections`, payload),
+  pinTimelineEntry: (incidentId: string, eventId: string, pinned: boolean) =>
+    api.post<TimelineEvent>(`/command/incidents/${incidentId}/timeline/${eventId}/pin`, { pinned }),
+  exportTimeline: (incidentId: string, params: { format?: 'markdown' | 'json'; audience?: string } = {}) =>
+    api.get<{ format: string; markdown?: string; entries?: TimelineEvent[] }>(
+      `/command/incidents/${incidentId}/timeline/export`,
+      params,
+    ),
+
+  roles: (incidentId: string, signal?: AbortSignal) =>
+    api.get<CommandRolesState>(`/command/incidents/${incidentId}/roles`, undefined, signal),
+  assignRole: (
+    incidentId: string,
+    payload: { role: CommandRole; user_id: string; scope?: string; notes?: string; reason?: string },
+  ) =>
+    api.post<CommandAssignment>(`/command/incidents/${incidentId}/roles`, {
+      ...payload,
+      idempotency_key: newIdempotencyKey(),
+    }),
+  releaseRole: (incidentId: string, assignmentId: string, reason?: string) =>
+    api.post<CommandAssignment>(`/command/incidents/${incidentId}/roles/${assignmentId}/release`, { reason }),
+  transferCommander: (
+    incidentId: string,
+    payload: { to_user_id: string; reason: string; notes?: string },
+  ) => api.post<CommandAssignment>(`/command/incidents/${incidentId}/roles/transfer-commander`, payload),
+  takeoverCommander: (incidentId: string, reason: string) =>
+    api.post<CommandAssignment>(`/command/incidents/${incidentId}/roles/takeover`, { reason }),
+
+  comments: (incidentId: string, includeInternal = true, signal?: AbortSignal) =>
+    api.get<CommandComment[]>(`/command/incidents/${incidentId}/comments`, { include_internal: includeInternal }, signal),
+  createComment: (
+    incidentId: string,
+    payload: { body: string; parent_id?: string | null; is_internal_note?: boolean; visibility?: string },
+  ) =>
+    api.post<CommandComment>(`/command/incidents/${incidentId}/comments`, {
+      ...payload,
+      idempotency_key: newIdempotencyKey(),
+    }),
+
+  escalationPolicies: (signal?: AbortSignal) =>
+    api.get<EscalationPolicy[]>('/command/escalation-policies', undefined, signal),
+  createEscalationPolicy: (payload: EscalationPolicyPayload) =>
+    api.post<EscalationPolicy>('/command/escalation-policies', payload),
+  updateEscalationPolicy: (policyId: string, payload: EscalationPolicyPayload) =>
+    api.patch<EscalationPolicy>(`/command/escalation-policies/${policyId}`, payload),
+  deleteEscalationPolicy: (policyId: string) => api.delete<void>(`/command/escalation-policies/${policyId}`),
+  tickEscalations: () => api.post<EscalationTickResult>('/command/escalations/tick', {}),
+  escalations: (incidentId: string, signal?: AbortSignal) =>
+    api.get<IncidentEscalation[]>(`/command/incidents/${incidentId}/escalations`, undefined, signal),
+  triggerEscalation: (incidentId: string, payload: { policy_id: string; reason?: string }) =>
+    api.post<IncidentEscalation>(`/command/incidents/${incidentId}/escalations/trigger`, {
+      ...payload,
+      idempotency_key: newIdempotencyKey(),
+    }),
+  evaluateEscalations: (incidentId: string) =>
+    api.post<{ triggered?: IncidentEscalation[]; escalations?: IncidentEscalation[] }>(
+      `/command/incidents/${incidentId}/escalations/evaluate`,
+      {},
+    ),
+  acknowledgeEscalation: (incidentId: string, escalationId: string, note = '') =>
+    api.post<IncidentEscalation>(`/command/incidents/${incidentId}/escalations/${escalationId}/acknowledge`, {
+      note,
+    }),
+  advanceEscalation: (incidentId: string, escalationId: string, reason = '') =>
+    api.post<IncidentEscalation>(`/command/incidents/${incidentId}/escalations/${escalationId}/advance`, {
+      reason,
+    }),
+  resolveEscalation: (incidentId: string, escalationId: string, reason = '') =>
+    api.post<IncidentEscalation>(`/command/incidents/${incidentId}/escalations/${escalationId}/resolve`, {
+      reason,
+    }),
+  cancelEscalation: (incidentId: string, escalationId: string, reason = '') =>
+    api.post<IncidentEscalation>(`/command/incidents/${incidentId}/escalations/${escalationId}/cancel`, {
+      reason,
+    }),
+
+  commsTemplates: (signal?: AbortSignal) =>
+    api.get<CommunicationTemplate[]>('/command/comms/templates', undefined, signal),
+  createCommsTemplate: (payload: {
+    code: string;
+    name: string;
+    description?: string;
+    category: CommunicationTemplate['category'];
+    channel: CommunicationTemplate['channel'];
+    subject_template: string;
+    body_template: string;
+    enabled?: boolean;
+  }) => api.post<CommunicationTemplate>('/command/comms/templates', payload),
+  updateCommsTemplate: (
+    templateId: string,
+    payload: Partial<
+      Pick<
+        CommunicationTemplate,
+        'code' | 'name' | 'description' | 'category' | 'channel' | 'subject_template' | 'body_template' | 'enabled'
+      >
+    >,
+  ) => api.patch<CommunicationTemplate>(`/command/comms/templates/${templateId}`, payload),
+  deleteCommsTemplate: (templateId: string) => api.delete<void>(`/command/comms/templates/${templateId}`),
+  communications: (incidentId: string, signal?: AbortSignal) =>
+    api.get<IncidentCommunication[]>(`/command/incidents/${incidentId}/comms`, undefined, signal),
+  createCommunication: (incidentId: string, payload: CommunicationCreatePayload) =>
+    api.post<IncidentCommunication>(`/command/incidents/${incidentId}/comms`, {
+      ...payload,
+      idempotency_key: payload.idempotency_key ?? newIdempotencyKey(),
+    }),
+  updateCommunication: (
+    commId: string,
+    payload: { subject?: string; body?: string; audience?: string; category?: string; channel?: string },
+  ) => api.patch<IncidentCommunication>(`/command/comms/${commId}`, payload),
+  submitCommunication: (commId: string) =>
+    api.post<IncidentCommunication>(`/command/comms/${commId}/submit`, {}),
+  approveCommunication: (commId: string, note = '') =>
+    api.post<IncidentCommunication>(`/command/comms/${commId}/approve`, { note }),
+  rejectCommunication: (commId: string, reason: string) =>
+    api.post<IncidentCommunication>(`/command/comms/${commId}/reject`, { reason }),
+  sendCommunication: (commId: string, confirmExternal: boolean, note = '') =>
+    api.post<IncidentCommunication>(`/command/comms/${commId}/send`, {
+      confirm_external: confirmExternal,
+      note,
+    }),
+  cancelCommunication: (commId: string) =>
+    api.post<IncidentCommunication>(`/command/comms/${commId}/cancel`, {}),
+
+  decisions: (incidentId: string, signal?: AbortSignal) =>
+    api.get<CommandDecision[]>(`/command/incidents/${incidentId}/decisions`, undefined, signal),
+  createDecision: (
+    incidentId: string,
+    payload: {
+      title: string;
+      rationale: string;
+      impact?: string;
+      alternatives?: unknown[];
+      participants?: string[];
+      review_at?: string | null;
+    },
+  ) =>
+    api.post<CommandDecision>(`/command/incidents/${incidentId}/decisions`, {
+      ...payload,
+      idempotency_key: newIdempotencyKey(),
+    }),
+  updateDecisionStatus: (decisionId: string, status: 'accepted' | 'rejected', note = '') =>
+    api.post<CommandDecision>(`/command/decisions/${decisionId}/status`, { status, note }),
+
+  handovers: (incidentId: string, signal?: AbortSignal) =>
+    api.get<IncidentHandover[]>(`/command/incidents/${incidentId}/handovers`, undefined, signal),
+  createHandover: (
+    incidentId: string,
+    payload: {
+      to_user_id: string;
+      shift_summary: string;
+      current_status?: string | null;
+      outstanding_items?: string[] | null;
+      next_actions?: string[] | null;
+      risks?: string[] | null;
+      notes?: string | null;
+    },
+  ) =>
+    api.post<IncidentHandover>(`/command/incidents/${incidentId}/handovers`, {
+      ...payload,
+      idempotency_key: newIdempotencyKey(),
+    }),
+  acceptHandover: (handoverId: string) => api.post<IncidentHandover>(`/command/handovers/${handoverId}/accept`, {}),
+  rejectHandover: (handoverId: string, reason: string) =>
+    api.post<IncidentHandover>(`/command/handovers/${handoverId}/reject`, { reason }),
+  cancelHandover: (handoverId: string) => api.post<IncidentHandover>(`/command/handovers/${handoverId}/cancel`, {}),
+
+  postmortem: (incidentId: string, signal?: AbortSignal) =>
+    api.get<IncidentPostmortem | null>(`/command/incidents/${incidentId}/postmortem`, undefined, signal),
+  createPostmortem: (
+    incidentId: string,
+    payload: {
+      generate?: boolean;
+      title?: string;
+      summary?: string;
+      impact?: string;
+      root_cause?: string;
+      what_went_well?: string[];
+      what_to_improve?: string[];
+      blameless?: boolean;
+    } = {},
+  ) => api.post<IncidentPostmortem>(`/command/incidents/${incidentId}/postmortem`, payload),
+  updatePostmortem: (
+    postmortemId: string,
+    payload: {
+      title?: string;
+      summary?: string;
+      impact?: string;
+      root_cause?: string;
+      contributing_factors?: string[];
+      detection_notes?: string;
+      what_went_well?: string[];
+      what_to_improve?: string[];
+      blameless?: boolean;
+      review_notes?: string;
+    },
+  ) => api.patch<IncidentPostmortem>(`/command/postmortems/${postmortemId}`, payload),
+  submitPostmortem: (postmortemId: string) =>
+    api.post<IncidentPostmortem>(`/command/postmortems/${postmortemId}/submit`, {}),
+  approvePostmortem: (postmortemId: string, reviewNotes = '') =>
+    api.post<IncidentPostmortem>(`/command/postmortems/${postmortemId}/approve`, { review_notes: reviewNotes }),
+  rejectPostmortem: (postmortemId: string, reason: string) =>
+    api.post<IncidentPostmortem>(`/command/postmortems/${postmortemId}/reject`, { reason }),
+  publishPostmortem: (postmortemId: string) =>
+    api.post<IncidentPostmortem>(`/command/postmortems/${postmortemId}/publish`, {}),
+  addActionItem: (
+    postmortemId: string,
+    payload: {
+      title: string;
+      description?: string;
+      owner_name?: string;
+      due_date?: string | null;
+      priority?: ActionItemPriority;
+    },
+  ) => api.post<PostmortemActionItem>(`/command/postmortems/${postmortemId}/action-items`, payload),
+  updateActionItem: (
+    itemId: string,
+    payload: {
+      title?: string;
+      description?: string;
+      owner_name?: string;
+      due_date?: string | null;
+      priority?: ActionItemPriority;
+      status?: ActionItemStatus;
+    },
+  ) => api.patch<PostmortemActionItem>(`/command/action-items/${itemId}`, payload),
+
+  audit: (params: { action?: string; limit?: number; offset?: number } = {}, signal?: AbortSignal) =>
+    api.get<CommandAuditEvent[] | { items: CommandAuditEvent[]; total?: number }>('/command/audit', params, signal),
 };

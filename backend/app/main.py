@@ -13,6 +13,8 @@ from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.logging import install_log_redaction
 from app.orchestration.scheduler import orchestration_scheduler
+from app.services.command_scheduler import command_scheduler
+from app.services.sre_scheduler import sre_scheduler
 from app.security.enforcement import enforce_route_permission
 from app.security.middleware import SecurityMiddleware
 from app.integrations.platform.worker import integration_worker
@@ -56,9 +58,17 @@ def create_app() -> FastAPI:
             if settings.integration_worker_enabled:
                 integration_worker.start()
                 logger.info("Integration delivery and webhook retry worker started")
+            if settings.sre_scheduler_enabled:
+                sre_scheduler.start()
+                logger.info("SRE SLO/error-budget evaluation worker started")
+            if settings.command_scheduler_enabled:
+                command_scheduler.start()
+                logger.info("Incident command escalation worker started")
         try:
             yield
         finally:
+            await command_scheduler.stop()
+            await sre_scheduler.stop()
             await integration_worker.stop()
             await orchestration_scheduler.stop()
             await telemetry_scheduler.stop()

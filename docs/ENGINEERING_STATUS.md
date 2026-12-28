@@ -1,6 +1,6 @@
 # SENTINEL — Engineering status
 
-Last updated: 2026-12-25 (Milestone 13 complete)
+Last updated: 2026-12-28 (Milestone 15 complete; Milestone 16 design complete, implementation not started)
 
 This file reflects the repository state at the timestamp above. Evidence means a command run
 on the current code; anything else is marked as not verified.
@@ -22,6 +22,67 @@ on the current code; anything else is marked as not verified.
 | M11 | Predictive intelligence and continuous learning | VERIFIED | `docs/milestone-11-design.md`; predictive tests and Predictive page |
 | M12 | Integrations platform | VERIFIED | `tests/test_integrations_platform.py`; connectors, webhooks, secrets boundary, notifications, MCP permissions |
 | M13 | Digital operations twin and simulation lab | VERIFIED | `docs/milestone-13-design.md`; `tests/test_twin_simulation.py`; Simulation Lab page at `/simulation` |
+| M14 | SRE intelligence (SLOs, error budgets, burn-rate alerts) | VERIFIED | `docs/milestone-14-design.md`; `tests/test_sre.py` (15 tests); SRE pages at `/sre`, `/sre/reports`; migration `b8c4d2e6f901` |
+| M15 | Incident Command Center | VERIFIED | `docs/milestone-15-design.md`; `tests/test_command.py` (14 tests, including 2 concurrency regression tests); pages at `/command`, `/command/settings`, `/incidents/:incidentId/command`; migration `fa34b07874e6` |
+| M16 | Reliability engineering, resilience and disaster recovery | DESIGN COMPLETE / IMPLEMENTATION NOT STARTED | `docs/milestone-16-design.md`, `docs/milestone-16-data-model.md`, `docs/milestone-16-api-spec.md`, `docs/milestone-16-implementation-roadmap.md`; no code, migration, route, test or UI exists yet |
+
+## Milestone 16 — design complete, implementation not started
+
+- Phase 1 delivered design documents only; no application, migration, test or frontend
+  source file was changed and no dependency was added.
+- Documents:
+  - `docs/milestone-16-design.md` — scope, repository reuse map, module design A–I
+    (reliability posture, dependency and failure analysis, runtime resilience controls,
+    DR readiness and disaster recovery planning, backup management and verification,
+    recovery orchestration, RTO/RPO management, resilience testing and chaos engineering
+    in simulation only, AI advisory resilience insights), resilience scoring,
+    notifications, scheduler, 12 end-to-end workflows, RTO/RPO and propagation formulas,
+    10-page frontend design, security and safety model, trade-offs and critical review.
+  - `docs/milestone-16-data-model.md` — 21 proposed tables (including
+    `service_resilience_controls`, `resilience_experiments`,
+    `resilience_experiment_events`, `reliability_insights`), enums, indexes, constraints,
+    state machines, retention, migration plan chained from `fa34b07874e6`.
+  - `docs/milestone-16-api-spec.md` — 93 proposed REST endpoints under
+    `/api/v1/reliability`, request/response contracts, error catalogue, idempotency,
+    separation-of-duties rules, proposed permissions `reliability:read`, `reliability:manage`,
+    `reliability:analyze`, `reliability:operate`, `reliability:approve` and role mapping.
+  - `docs/milestone-16-implementation-roadmap.md` — phases P0–P9 with tasks, test strategy
+    matrix, boundary cases, risks, rollout, rollback and definition of done.
+- Design boundary: M16 records, verifies and simulates; it does not execute infrastructure
+  changes, fail over production services, inject real faults or store backup payloads or
+  credentials.
+- Implementation status: every P0–P9 phase is open. Nothing in the proposed data model or
+  API is available at runtime.
+
+## Milestone 15 — what exists
+
+- Backend: `backend/app/models/command.py` (13 tables), enums in `models/enums.py`,
+  migration `fa34b07874e6`; deterministic helpers `app/command/escalation.py` and
+  `app/command/content.py`; services `command_service.py`, `command_escalation_service.py`,
+  `command_comms_service.py`, `command_postmortem_service.py`, `command_common.py`,
+  `command_serializers.py`, `command_scheduler.py`; `api/v1/command.py` (64 routes under
+  `/api/v1/command`); permissions `command:read`, `command:operate`,
+  `command:escalation_manage`, `command:comms_approve`, `command:comms_send`,
+  `command:postmortem_manage` mapped in `app/security/route_policy.py`.
+- Idempotent seeding under concurrent first requests: default communication templates
+  use `ON CONFLICT DO NOTHING` on `uq_communication_templates_org_code`; timeline
+  appends recover from duplicate-key races inside a savepoint and report whether a row
+  was inserted.
+- Frontend: `pages/CommandCenterPage.tsx`, `pages/IncidentCommandPage.tsx`,
+  `pages/CommandSettingsPage.tsx`, `components/command/` panels, `lib/command.ts`,
+  `commandApi` in `api/endpoints.ts`, M15 types in `api/types.ts`, routes in `App.tsx`,
+  "Command Center" nav entry in `components/AppShell.tsx`.
+- Design report: `docs/milestone-15-design.md`.
+
+## Milestone 14 — what exists
+
+- Backend: `backend/app/sre/engine.py` (deterministic budget/burn arithmetic),
+  `services/sre_service.py`, `services/sre_scheduler.py`, `api/v1/sre.py` (23 routes),
+  `schemas/sre.py`, models in `models/slo.py`, migration `b8c4d2e6f901`.
+- Incident and RCA integrations: `services/incident_service.py`, `services/rca.py`.
+- Frontend: `pages/SREPage.tsx`, `pages/SLODetailPage.tsx`, `pages/SREReportsPage.tsx`
+  with `sreApi` in `api/endpoints.ts` and M14 types in `api/types.ts`.
+- Design report: `docs/milestone-14-design.md`.
 
 ## Milestone 13 — what exists
 
@@ -52,14 +113,21 @@ cd backend && DATABASE_URL='postgresql+psycopg://postgres@127.0.0.1:5432/sentine
 cd backend && DATABASE_URL='postgresql+psycopg://postgres@127.0.0.1:5432/sentinel_test' .venv/bin/alembic upgrade head
 ```
 
-## Last check results (2026-12-25, current code)
+## Last check results (2026-12-28, current code)
 
-- Backend: `pytest -q` — 226 passed, 0 failed.
-- Frontend: `npm run typecheck` clean; `npm run test -- --run` — 35 passed in 5 files;
-  `npm run build` succeeded.
-- Browser at 1280×900 and 390×844: sign-in → Simulation Lab loads with the topology map and
-  tabs; Simulate tab opens; no console errors, no horizontal overflow, no low-contrast text.
-- `sentinel-backend` job restarted on the current code and serving `/api/v1/*`.
+- Backend: `pytest -q` — 255 passed, 0 failed (includes 15 SRE tests, 14 command
+  center tests and 14 twin simulation tests).
+- Frontend: `npm run typecheck` clean; `npm run test -- --run` — 50 passed in 7 files
+  (including 11 command center page tests and 4 SRE page tests); `npm run build`
+  succeeded.
+- Browser checks on 2026-12-28 at 390/768/1440 widths: sign-in, `/command`,
+  `/command/settings` and `/incidents/:incidentId/command` load with no console errors,
+  no horizontal overflow and no layout findings. The only reported finding is the
+  `{{...}}` placeholder text inside the seeded communication templates on
+  `/command/settings`, which is the template content by design.
+- Earlier on 2026-12-27: SRE pages and Simulation Lab checked in the browser; results
+  unchanged.
+- Backend API restarted on the current code and serving `/api/v1/*`.
 
 ## Known limitations
 

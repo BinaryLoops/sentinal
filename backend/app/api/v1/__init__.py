@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     alerts,
     auth,
+    command,
     dashboard,
     execution,
     incidents,
@@ -17,6 +18,7 @@ from app.api.v1 import (
     remediation,
     security,
     services,
+    sre,
     telemetry,
     twin,
 )
@@ -38,5 +40,7 @@ api_router.include_router(remediation.router)
 api_router.include_router(execution.router)
 api_router.include_router(orchestration.router)
 api_router.include_router(predictive.router)
+api_router.include_router(sre.router)
+api_router.include_router(command.router)
 api_router.include_router(security.router)
 api_router.include_router(twin.router)

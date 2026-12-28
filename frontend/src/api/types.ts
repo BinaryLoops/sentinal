@@ -2191,3 +2191,944 @@ export interface TwinOverview {
   latest_evaluation: { suite: string; seed: number; created_at: string; aggregate: EvaluationAggregate } | null;
   simulated: boolean;
 }
+
+// ---------------------------------------------------------------------------
+// Milestone 14 — SRE intelligence: SLOs, error budgets, reliability reports
+// ---------------------------------------------------------------------------
+
+export type SLIType = 'availability' | 'latency' | 'error_rate' | 'throughput' | 'processing' | 'custom';
+export type SLODataSource = 'service_checks' | 'telemetry_metric';
+export type MetricComparator = '>=' | '<=' | '>' | '<';
+export type ErrorBudgetStatus = 'healthy' | 'warning' | 'critical' | 'exhausted' | 'insufficient_data';
+export type DataQualityStatus = 'ok' | 'partial' | 'stale' | 'missing' | 'invalid';
+export type SLOAlertRule = 'fast_burn' | 'slow_burn' | 'ticket_burn';
+export type SLOAlertStatus = 'ok' | 'pending' | 'firing' | 'suppressed' | 'resolved';
+export type ReliabilityReportType =
+  | 'weekly'
+  | 'monthly'
+  | 'budget_consumption'
+  | 'service_comparison'
+  | 'incident_impact'
+  | 'reliability_trend';
+export type IncidentSLOImpactStatus = 'open' | 'resolved';
+
+export interface SLO {
+  id: string;
+  organization_id: string;
+  service_id: string;
+  telemetry_target_id: string | null;
+  name: string;
+  description: string;
+  sli_type: SLIType;
+  data_source: SLODataSource;
+  metric_name: string | null;
+  metric_comparator: MetricComparator | null;
+  threshold_value: number | null;
+  threshold_unit: string | null;
+  target_percent: number;
+  window_days: number;
+  evaluation_interval_seconds: number;
+  is_active: boolean;
+  owner: string;
+  labels: Record<string, unknown>;
+  good_event_definition: string;
+  bad_event_definition: string;
+  burn_policy: unknown;
+  version: number;
+  last_evaluated_at: string | null;
+  last_status: ErrorBudgetStatus | null;
+  last_sli_percent: number | null;
+  last_budget_remaining_percent: number | null;
+  last_burn_rate: number | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SLOVersion {
+  id: string;
+  slo_id: string;
+  version: number;
+  change_type: string;
+  change_summary: string;
+  changed_fields: string[];
+  snapshot: Record<string, unknown>;
+  changed_by: string | null;
+  created_at: string;
+}
+
+export interface BudgetSnapshot {
+  id: string;
+  slo_id: string;
+  as_of: string;
+  window_start: string;
+  window_end: string;
+  window_minutes: number;
+  target_percent: number;
+  total_events: number;
+  good_events: number;
+  bad_events: number;
+  excluded_events: number;
+  sli_percent: number | null;
+  allowed_bad_ratio: number;
+  budget_total_minutes: number;
+  budget_consumed_minutes: number;
+  budget_remaining_minutes: number;
+  budget_remaining_percent: number | null;
+  burn_rate: number | null;
+  burn_classification: string;
+  time_to_exhaustion_minutes: number | null;
+  status: ErrorBudgetStatus;
+  data_quality_status: DataQualityStatus;
+  data_quality: Record<string, unknown>;
+  computed_at: string | null;
+}
+
+export interface BurnSample {
+  id: string;
+  slo_id: string;
+  observed_at: string;
+  rule: string;
+  window_seconds: number;
+  good_events: number;
+  bad_events: number;
+  total_events: number;
+  sli_percent: number | null;
+  burn_rate: number | null;
+  threshold: number;
+  exceeded: boolean;
+  status: ErrorBudgetStatus;
+}
+
+export interface SLOAlert {
+  id: string;
+  slo_id: string;
+  rule: SLOAlertRule;
+  severity: string;
+  status: SLOAlertStatus;
+  threshold: number;
+  short_window_seconds: number | null;
+  long_window_seconds: number | null;
+  short_burn_rate: number | null;
+  long_burn_rate: number | null;
+  max_burn_rate: number | null;
+  message: string;
+  details: Record<string, unknown>;
+  first_triggered_at: string | null;
+  last_evaluated_at: string | null;
+  resolved_at: string | null;
+  linked_alert_id: string | null;
+  linked_incident_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SLOAlertTransition {
+  id: string;
+  alert_id: string;
+  slo_id: string;
+  from_status: string | null;
+  to_status: string;
+  reason: string;
+  burn_rate: number | null;
+  observed_at: string;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SLOIncidentLink {
+  id: string;
+  slo_id: string;
+  incident_id: string;
+  status: IncidentSLOImpactStatus;
+  evidence_sufficient: boolean;
+  link_basis: string;
+  causal_claim: string;
+  impact_started_at: string;
+  impact_ended_at: string | null;
+  impact_minutes: number;
+  total_events: number;
+  good_events: number;
+  bad_events: number;
+  sli_percent: number | null;
+  estimated_budget_minutes: number;
+  potential_budget_minutes: number | null;
+  actual_budget_minutes: number | null;
+  budget_impact_percent: number | null;
+  peak_burn_rate: number | null;
+  threatens_objective: boolean;
+  threat_reason: string;
+  actual_impact_recorded_at: string | null;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+  incident_reference: string | null;
+  incident_title: string | null;
+  incident_status: string | null;
+  incident_severity: string | null;
+  slo_name: string | null;
+}
+
+export interface SLORecommendation {
+  code: string;
+  severity: string;
+  message: string;
+  rationale: string;
+  advisory: boolean;
+  requires_approval: boolean;
+}
+
+export interface SLOBrief {
+  id: string;
+  name: string;
+  service_id: string;
+  service_name: string | null;
+  sli_type: SLIType;
+  data_source: SLODataSource;
+  target_percent: number;
+  window_days: number;
+  last_status: ErrorBudgetStatus | null;
+  last_budget_remaining_percent: number | null;
+}
+
+export interface SLOListItem {
+  slo: SLO;
+  service_name: string | null;
+  latest_snapshot: BudgetSnapshot | null;
+  open_alerts: number;
+}
+
+export interface SLODetail {
+  slo: SLO;
+  service_name: string | null;
+  latest_snapshot: BudgetSnapshot | null;
+  recommendations: SLORecommendation[];
+  alerts: SLOAlert[];
+  incidents: SLOIncidentLink[];
+}
+
+export interface SLOPayload {
+  service_id: string;
+  telemetry_target_id?: string | null;
+  name: string;
+  description?: string;
+  sli_type: SLIType;
+  data_source: SLODataSource;
+  metric_name?: string | null;
+  metric_comparator?: MetricComparator | null;
+  threshold_value?: number | null;
+  threshold_unit?: string | null;
+  target_percent: number;
+  window_days: number;
+  evaluation_interval_seconds: number;
+  is_active?: boolean;
+  owner?: string;
+  labels?: Record<string, unknown>;
+  good_event_definition?: string;
+  bad_event_definition?: string;
+  burn_policy?: unknown;
+}
+
+export interface BurnRuleEvaluation {
+  rule: string;
+  threshold: number;
+  short_window_seconds: number;
+  long_window_seconds: number;
+  short_burn_rate: number | null;
+  long_burn_rate: number | null;
+  max_burn_rate: number | null;
+  exceeded: boolean;
+  pending: boolean;
+  reason: string;
+}
+
+export interface BudgetComputation {
+  total_events: number;
+  good_events: number;
+  bad_events: number;
+  excluded_events: number;
+  sli_percent: number | null;
+  allowed_bad_ratio: number;
+  budget_total_minutes: number;
+  budget_consumed_minutes: number;
+  budget_remaining_minutes: number;
+  budget_remaining_percent: number | null;
+  burn_rate: number | null;
+  burn_classification: string;
+  time_to_exhaustion_minutes: number | null;
+  status: ErrorBudgetStatus;
+  data_quality_status: DataQualityStatus;
+  data_quality: Record<string, unknown>;
+}
+
+export interface EvaluationResult {
+  slo_id: string;
+  as_of: string;
+  window_start: string;
+  window_end: string;
+  window_minutes: number;
+  computation: BudgetComputation;
+  burn_rules: BurnRuleEvaluation[];
+  snapshot: BudgetSnapshot | null;
+  burn_samples: BurnSample[];
+}
+
+export interface BudgetResult {
+  slo_id: string;
+  as_of: string;
+  window_start: string;
+  window_end: string;
+  computation: BudgetComputation;
+  burn_rules: BurnRuleEvaluation[];
+}
+
+export interface RecalculateResult {
+  slo_id: string;
+  snapshots_created: number;
+  snapshots: BudgetSnapshot[];
+}
+
+export interface OverviewCounts {
+  active_slos: number;
+  healthy: number;
+  warning: number;
+  critical: number;
+  exhausted: number;
+  insufficient_data: number;
+  firing_alerts: number;
+  pending_alerts: number;
+}
+
+export interface AtRiskItem {
+  slo: SLOBrief;
+  status: ErrorBudgetStatus | null;
+  sli_percent: number | null;
+  budget_remaining_percent: number | null;
+  burn_rate: number | null;
+  burn_classification: string | null;
+  data_quality_status: DataQualityStatus | null;
+  as_of: string | null;
+}
+
+export interface OverviewAlert {
+  id: string;
+  slo_id: string;
+  slo_name: string | null;
+  service_name: string | null;
+  rule: SLOAlertRule;
+  severity: string;
+  status: SLOAlertStatus;
+  threshold: number;
+  short_burn_rate: number | null;
+  long_burn_rate: number | null;
+  max_burn_rate: number | null;
+  message: string;
+  first_triggered_at: string | null;
+  last_evaluated_at: string | null;
+  linked_alert_id: string | null;
+  linked_incident_id: string | null;
+}
+
+export interface IncidentImpact {
+  link: SLOIncidentLink;
+  incident_id: string;
+  incident_reference: string;
+  incident_title: string;
+  incident_severity: string;
+  incident_status: string;
+  slo_id: string;
+  slo_name: string;
+}
+
+export interface SREOverview {
+  totals: OverviewCounts;
+  by_status: Record<string, number>;
+  slos_at_risk: AtRiskItem[];
+  alerts: OverviewAlert[];
+  incident_impacts: IncidentImpact[];
+}
+
+export interface SREViolation {
+  kind: string;
+  slo: SLOBrief;
+  message: string;
+  occurred_at: string;
+  snapshot: BudgetSnapshot | null;
+  transition: SLOAlertTransition | null;
+}
+
+export interface ServiceRisk {
+  service_id: string;
+  service_name: string;
+  slo_count: number;
+  worst_status: string;
+  remaining_percent_min: number | null;
+  at_risk_slos: Record<string, unknown>[];
+}
+
+export interface RecommendationItem {
+  slo: SLOBrief;
+  recommendations: SLORecommendation[];
+}
+
+export interface ReliabilityReport {
+  id: string;
+  title: string;
+  report_type: ReliabilityReportType;
+  period_start: string;
+  period_end: string;
+  service_id: string | null;
+  parameters: Record<string, unknown>;
+  summary: Record<string, unknown>;
+  content: Record<string, unknown>;
+  generated_by: string | null;
+  generated_at: string;
+  created_at: string;
+}
+
+export interface ReportPayload {
+  report_type: ReliabilityReportType;
+  period_start: string;
+  period_end: string;
+  service_id?: string | null;
+  title?: string;
+}
+
+export interface EvaluateDueResult {
+  evaluated: number;
+  as_of: string;
+}
+
+
+// ---------------------------------------------------------------------------
+// Milestone 15: Incident Command Center
+// ---------------------------------------------------------------------------
+
+export type CommandRole =
+  | 'incident_commander'
+  | 'deputy_commander'
+  | 'communications_lead'
+  | 'technical_lead'
+  | 'scribe'
+  | 'liaison'
+  | 'observer';
+
+export type CommandAssignmentStatus = 'active' | 'released' | 'transferred';
+
+export type TimelineEventType =
+  | 'incident_created'
+  | 'status_changed'
+  | 'severity_changed'
+  | 'assignment_changed'
+  | 'note'
+  | 'comment'
+  | 'decision'
+  | 'role_change'
+  | 'escalation'
+  | 'communication'
+  | 'external_update'
+  | 'handover'
+  | 'postmortem'
+  | 'link'
+  | 'evidence'
+  | 'investigation'
+  | 'rca'
+  | 'remediation'
+  | 'execution'
+  | 'recovery'
+  | 'system';
+
+export type TimelineVisibility = 'internal' | 'responders' | 'stakeholders' | 'public';
+export type TimelineSource = 'human' | 'system' | 'ai' | 'integration';
+export type CommentAuthorType = 'human' | 'ai' | 'system';
+export type EscalationStatus = 'open' | 'acknowledged' | 'resolved' | 'exhausted' | 'cancelled';
+export type EscalationLevelStatus = 'pending' | 'notified' | 'acknowledged' | 'timed_out' | 'skipped';
+export type CommunicationStatus =
+  | 'draft'
+  | 'pending_approval'
+  | 'approved'
+  | 'rejected'
+  | 'sent'
+  | 'cancelled';
+export type CommunicationChannel = 'email' | 'status_page' | 'slack' | 'sms' | 'webhook' | 'internal';
+export type CommunicationCategory =
+  | 'initial_notice'
+  | 'status_update'
+  | 'stakeholder_update'
+  | 'technical_update'
+  | 'resolution'
+  | 'post_incident';
+export type DecisionStatus = 'proposed' | 'accepted' | 'rejected' | 'superseded';
+export type HandoverStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled';
+export type PostmortemStatus = 'draft' | 'in_review' | 'approved' | 'published';
+export type ActionItemStatus = 'open' | 'in_progress' | 'completed' | 'cancelled';
+export type ActionItemPriority = 'low' | 'medium' | 'high' | 'critical';
+
+export interface CommandAssignment {
+  id: string;
+  incident_id: string;
+  user_id: string;
+  user_name: string;
+  role: CommandRole;
+  status: CommandAssignmentStatus;
+  scope: string;
+  notes: string | null;
+  assignment_reason: string | null;
+  assigned_by: string | null;
+  assigned_by_name: string | null;
+  assigned_at: string;
+  ended_at: string | null;
+  ended_by: string | null;
+  ended_by_name: string | null;
+  ended_reason: string | null;
+}
+
+export interface CommandRolesState {
+  incident_id?: string;
+  active: CommandAssignment[];
+  history: CommandAssignment[];
+  filled_roles: CommandRole[];
+  missing_roles: CommandRole[];
+  coverage: number;
+}
+
+export interface TimelineEvent {
+  id: string;
+  incident_id: string;
+  seq: number;
+  event_type: TimelineEventType;
+  visibility: TimelineVisibility;
+  source: TimelineSource;
+  actor_id: string | null;
+  actor_name: string | null;
+  title: string;
+  body: string;
+  metadata: Record<string, unknown>;
+  references: unknown[];
+  pinned: boolean;
+  pinned_by: string | null;
+  pinned_by_name: string | null;
+  pinned_at: string | null;
+  idempotency_key: string | null;
+  created_at: string;
+}
+
+export interface TimelineListResponse {
+  items: TimelineEvent[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+export interface TimelineCreatePayload {
+  event_type?: TimelineEventType | string;
+  title?: string;
+  body?: string;
+  visibility?: TimelineVisibility;
+  references?: Record<string, unknown>[];
+  idempotency_key?: string;
+}
+
+export interface CommandComment {
+  id: string;
+  incident_id: string;
+  parent_id: string | null;
+  author_id: string | null;
+  author_name: string;
+  author_type: CommentAuthorType;
+  body: string;
+  is_internal_note: boolean;
+  visibility: TimelineVisibility;
+  idempotency_key: string | null;
+  created_at: string;
+}
+
+export interface EscalationLevel {
+  id?: string;
+  escalation_id?: string;
+  level: number;
+  target_role: CommandRole | null;
+  target_user_id: string | null;
+  target_user_name?: string | null;
+  channel: string;
+  timeout_minutes?: number;
+  description?: string;
+  status?: EscalationLevelStatus;
+  due_at?: string | null;
+  activated_at?: string | null;
+  notified_at?: string | null;
+  notification_status?: string | null;
+  notification_note?: string | null;
+  acknowledged_at?: string | null;
+  acknowledged_by?: string | null;
+  acknowledged_by_name?: string | null;
+  timed_out_at?: string | null;
+  note?: string | null;
+}
+
+export interface IncidentEscalation {
+  id: string;
+  incident_id: string;
+  policy_id: string | null;
+  policy_name: string | null;
+  status: EscalationStatus;
+  trigger_type: string;
+  trigger_reason: string | null;
+  triggered_by: string | null;
+  triggered_by_name: string | null;
+  current_level: number;
+  next_due_at: string | null;
+  started_at: string;
+  acknowledged_at: string | null;
+  acknowledged_by: string | null;
+  acknowledged_by_name: string | null;
+  resolved_at: string | null;
+  resolved_by: string | null;
+  resolved_by_name: string | null;
+  resolve_reason: string | null;
+  exhausted_at: string | null;
+  dedupe_key: string | null;
+  condition_snapshot: Record<string, unknown>;
+  levels: EscalationLevel[];
+  created_at: string;
+  updated_at: string;
+  incident_reference?: string | null;
+  overdue?: boolean;
+}
+
+export interface EscalationPolicy {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  priority: number;
+  match_mode: string;
+  conditions: Record<string, unknown>;
+  levels: EscalationLevel[];
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EscalationPolicyPayload {
+  name?: string;
+  description?: string;
+  enabled?: boolean;
+  priority?: number;
+  match_mode?: string;
+  conditions?: Record<string, unknown>;
+  levels?: EscalationLevel[];
+}
+
+export interface CommunicationTemplate {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  category: CommunicationCategory;
+  channel: CommunicationChannel;
+  subject_template: string;
+  body_template: string;
+  enabled: boolean;
+  is_system: boolean;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IncidentCommunication {
+  id: string;
+  incident_id: string;
+  template_id: string | null;
+  category: CommunicationCategory;
+  channel: CommunicationChannel;
+  audience: string;
+  subject: string;
+  body: string;
+  status: CommunicationStatus;
+  generated_from_template: boolean;
+  generation_context: Record<string, unknown>;
+  edit_history: unknown[];
+  created_by: string | null;
+  created_by_name: string | null;
+  submitted_by: string | null;
+  submitted_at: string | null;
+  approved_by: string | null;
+  approved_by_name: string | null;
+  approved_at: string | null;
+  rejected_by: string | null;
+  rejected_at: string | null;
+  rejection_reason: string | null;
+  sent_by: string | null;
+  sent_by_name: string | null;
+  sent_at: string | null;
+  cancelled_by: string | null;
+  cancelled_at: string | null;
+  delivery_status: string;
+  delivery_note: string | null;
+  idempotency_key: string | null;
+  created_at: string;
+  updated_at: string;
+  incident_reference?: string | null;
+}
+
+export interface CommunicationCreatePayload {
+  template_code?: string;
+  template_id?: string;
+  category?: CommunicationCategory;
+  channel?: CommunicationChannel;
+  subject?: string;
+  body?: string;
+  audience?: string;
+  idempotency_key?: string;
+}
+
+export interface CommandDecision {
+  id: string;
+  incident_id: string;
+  title: string;
+  rationale: string;
+  alternatives: unknown[];
+  status: DecisionStatus;
+  proposed_by: string | null;
+  proposed_by_name: string | null;
+  decided_by: string | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+  participants: string[];
+  evidence_refs: unknown[];
+  impact: string;
+  review_at: string | null;
+  superseded_by_id: string | null;
+  supersedes_id: string | null;
+  history: unknown[];
+  idempotency_key: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IncidentHandover {
+  id: string;
+  incident_id: string;
+  from_user_id: string | null;
+  from_user_name: string | null;
+  to_user_id: string;
+  to_user_name: string;
+  status: HandoverStatus;
+  shift_summary: string;
+  current_status: string | null;
+  outstanding_items: string[] | null;
+  pending_approvals: unknown[] | null;
+  active_remediation: unknown[] | null;
+  next_actions: string[] | null;
+  risks: string[] | null;
+  snapshot: Record<string, unknown>;
+  notes: string | null;
+  created_by: string | null;
+  responded_by: string | null;
+  responded_at: string | null;
+  rejection_reason: string | null;
+  cancelled_at: string | null;
+  idempotency_key: string | null;
+  created_at: string;
+  updated_at: string;
+  incident_reference?: string | null;
+}
+
+export interface PostmortemActionItem {
+  id: string;
+  postmortem_id: string;
+  title: string;
+  description: string;
+  owner_id: string | null;
+  owner_name: string;
+  due_date: string | null;
+  priority: ActionItemPriority;
+  status: ActionItemStatus;
+  created_by: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IncidentPostmortem {
+  id: string;
+  incident_id: string;
+  status: PostmortemStatus;
+  title: string;
+  summary: string;
+  impact: string;
+  root_cause: string;
+  contributing_factors: string[];
+  detection_notes: string;
+  timeline_highlights: unknown[];
+  what_went_well: string[];
+  what_to_improve: string[];
+  severity: string | null;
+  blameless: boolean;
+  generated_draft: boolean;
+  source_snapshot: Record<string, unknown>;
+  created_by: string | null;
+  updated_by: string | null;
+  submitted_by: string | null;
+  submitted_at: string | null;
+  approved_by: string | null;
+  approved_by_name: string | null;
+  approved_at: string | null;
+  published_by: string | null;
+  published_at: string | null;
+  review_notes: string;
+  version: number;
+  action_items: PostmortemActionItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CommandAuditEvent {
+  id: string;
+  seq: number;
+  incident_id: string | null;
+  actor_id: string | null;
+  actor_name: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  summary: string;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface CommandCapabilities {
+  can_operate: boolean;
+  is_observer_only: boolean;
+  active_roles: CommandRole[];
+  is_commander: boolean;
+  is_deputy: boolean;
+  can_manage_escalations: boolean;
+  can_approve_comms: boolean;
+  can_send_comms: boolean;
+  can_manage_postmortems: boolean;
+}
+
+export interface CommandIncidentSummary {
+  id: string;
+  number: number;
+  reference: string;
+  title: string;
+  summary: string | null;
+  severity: AlertSeverity;
+  status: IncidentStatus;
+  service_id: string | null;
+  assigned_to: string | null;
+  root_cause: string | null;
+  resolution_summary: string | null;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CommandWorkspace {
+  incident: CommandIncidentSummary;
+  capabilities: CommandCapabilities;
+  roles: CommandRolesState;
+  timeline: TimelineEvent[];
+  comments: CommandComment[];
+  escalations: IncidentEscalation[];
+  communications: IncidentCommunication[];
+  decisions: CommandDecision[];
+  handovers: IncidentHandover[];
+  postmortem: IncidentPostmortem | null;
+  slo_link_count: number;
+  recent_audit: CommandAuditEvent[];
+}
+
+export interface CommandOverviewCard {
+  incident_id: string;
+  reference: string;
+  number: number;
+  title: string;
+  severity: AlertSeverity;
+  status: IncidentStatus;
+  created_at: string;
+  acknowledged_at: string | null;
+  assigned_to: string | null;
+  commander: { user_id: string; user_name: string } | null;
+  roles: { role: CommandRole; user_id: string; user_name: string }[];
+  missing_roles: CommandRole[];
+  open_escalations: number;
+  overdue_escalations: number;
+  pending_comms: number;
+  pending_handover: { id: string; to_user_name: string } | null;
+  postmortem_status: PostmortemStatus | null;
+  last_timeline_at: string | null;
+  my_roles: CommandRole[];
+}
+
+export interface CommandOverviewMetrics {
+  active_incidents: number;
+  incidents_with_commander: number;
+  unassigned_incidents: number;
+  commander_coverage: number;
+  active_escalations: number;
+  overdue_escalations: number;
+  unacknowledged_escalations: number;
+  pending_comms: number;
+  pending_handovers: number;
+  postmortems_in_progress: number;
+  open_action_items: number;
+  overdue_action_items: number;
+  timeline_events_24h: number;
+  enabled_policies: number;
+}
+
+export interface CommandMyAssignment {
+  assignment_id: string;
+  incident_id: string;
+  reference: string;
+  incident_title: string;
+  role: CommandRole;
+  assigned_at: string;
+  scope: string;
+}
+
+export interface CommandOverview {
+  generated_at: string;
+  metrics: CommandOverviewMetrics;
+  active_incidents: CommandOverviewCard[];
+  unassigned_incidents: {
+    incident_id: string;
+    reference: string;
+    title: string;
+    severity: AlertSeverity;
+    status: IncidentStatus;
+    created_at: string;
+  }[];
+  my_assignments: CommandMyAssignment[];
+  active_escalations: IncidentEscalation[];
+  pending_comms: IncidentCommunication[];
+  pending_handovers: IncidentHandover[];
+  postmortems: IncidentPostmortem[];
+  recent_timeline: TimelineEvent[];
+}
+
+export interface EscalationTickResult {
+  processed: number;
+  notified?: number;
+  escalated?: number;
+  exhausted?: number;
+  [key: string]: unknown;
+}
+
+export interface IncidentImpactItem {
+  link: SLOIncidentLink;
+  incident_id: string;
+  incident_reference: string;
+  incident_title: string;
+  incident_severity: string;
+  incident_status: string;
+  slo_id: string;
+  slo_name: string;
+}
