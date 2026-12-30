@@ -924,7 +924,9 @@ def test_cancel_rules_and_cancel_during_execution(db, client, auth, monkeypatch,
     deadline = time.time() + 5
     while time.time() < deadline:
         rows = db.query(ExecutionRun).filter(ExecutionRun.plan_id == uuid.UUID(plan["id"])).all()
-        if rows and rows[0].status == ExecutionRunStatus.executing:
+        if rows and rows[0].status == ExecutionRunStatus.executing and any(
+            step.status == ExecutionStepStatus.executing for step in rows[0].steps
+        ):
             db.expire_all()
             break
         db.expire_all()
@@ -1125,3 +1127,50 @@ def test_execution_audit_entries_persisted(db, client, auth, monkeypatch, fake_s
     entries = db.query(RemediationAuditLog).filter(RemediationAuditLog.entity_id == uuid.UUID(run["id"])).all()
     actions = {entry.action for entry in entries}
     assert {"execution.requested", "execution.step_started", "execution.step_succeeded", "execution.succeeded"} <= actions, sorted(actions)
+
+
+def test_cancel_racing_step_dispatch_serializes_with_worker(db, client, auth, monkeypatch, fake_server):
+    fs = fake_server(hang_seconds=0.5)
+    service, _incident, plan = _approved_plan(client, auth, monkeypatch, name="exec-cancel-race", db=db)
+    _create_binding(client, auth, service["id"], fs.url)
+    real_binding = execution_service._step_binding
+    reached = threading.Event()
+
+    def binding_with_pause(db_session, step):
+        reached.set()
+        time.sleep(0.4)
+        return real_binding(db_session, step)
+
+    monkeypatch.setattr(execution_service, "_step_binding", binding_with_pause)
+    results = {}
+
+    def worker():
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+
+        with TestClient(app) as second_client:
+            token = second_client.post(f"{API}/auth/login", json={"email": "admin@sentinel.local", "password": "sentinel-demo"}).json()["access_token"]
+            results["response"] = second_client.post(
+                f"{EXE}/plans/{plan['id']}/runs",
+                json={"idempotency_key": "cancel-race-1"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    assert reached.wait(timeout=5)
+    run_row = db.query(ExecutionRun).filter(ExecutionRun.plan_id == uuid.UUID(plan["id"])).first()
+    assert run_row is not None
+    # Cancel arrives after the worker loaded the run but before the step is marked executing.
+    cancel = client.post(f"{EXE}/runs/{run_row.id}/cancel", json={"note": "Race with dispatch"}, headers=auth)
+    assert cancel.status_code == 200, cancel.text
+    thread.join(timeout=15)
+    assert not thread.is_alive()
+    final = client.get(f"{EXE}/runs/{run_row.id}", headers=auth).json()
+    assert final["status"] == "cancelled"
+    assert final["steps"][0]["status"] == "succeeded"
+    assert final["rollback_status"] == "available"
+    audit_actions = [entry["action"] for entry in client.get(f"{EXE}/runs/{run_row.id}/audit", headers=auth).json()]
+    assert "execution.cancel_requested" in audit_actions
+    assert "execution.cancelled" in audit_actions
