@@ -97,6 +97,23 @@ credentials; a bearer token is read from the named environment variable at call 
 Endpoint schemes, Docker socket paths, container references and binding-to-service
 attachment rules are validated on create and update.
 
+### Idempotency and external side effects
+
+- Every execution step and rollback step carries a deterministic idempotency key
+  (`exec:…` / `rb:…`), persisted with the step and reused on retry.
+- `http_service` sends the key as an `Idempotency-Key` request header and in the JSON
+  payload (`idempotency_key`). Duplicate suppression holds only when the target service
+  honors the key.
+- `docker_engine` records the key in the result and step log, but Docker Engine's
+  `/containers/{id}/restart` API has no idempotency-key dedupe; a retried step restarts
+  the container again.
+- Simulated actions have no external effect.
+- Lease fencing guarantees that a stale worker or rollback cannot commit state, but it
+  does not make external actions exactly-once. If a lease expires while an adapter call
+  is in flight, recovery or a rollback takeover can dispatch the same operation again
+  with the same idempotency key. Exactly-once requires adapter- or target-side
+  idempotency (an HTTP target honoring `Idempotency-Key`, or an external fencing token).
+
 ## 5. Execution state machine
 
 ```
@@ -111,14 +128,25 @@ PENDING → VALIDATING → AUTHORIZED → EXECUTING → VERIFYING → SUCCEEDED
 
 Additional terminal states: `CANCELLED` and `TIMED_OUT`. Every transition commits at its
 stage boundary, so the persisted state survives a worker restart. A run carries a
-worker lease (`lease_owner`, `lease_expires_at`); `POST /execution/runs/{id}/recover` and
+worker lease (`lease_owner`, `lease_expires_at`) and a fencing counter
+(`lease_generation`); `POST /execution/runs/{id}/recover` and
 `POST /execution/recover` resume runs with expired leases. Recovery resumes from the
 persisted stage and step; steps already succeeded are not re-executed, and a step left
-`executing` with an unknown outcome is not blindly retried.
+`executing` with an unknown outcome is not blindly retried. Every write path
+(authorize, validate, dispatch, verify, cancel, recover, rollback) re-reads the run
+under `SELECT … FOR UPDATE` and verifies `lease_owner` and `lease_generation`; claiming
+a lease increments the generation, so a stale worker's late result is discarded without
+changing run state or writing audit entries.
 
 - **Cancellation** — allowed while pending/validating/authorized/executing/verifying; the
   current step is stopped at the next boundary and remaining steps are marked `skipped`;
-  cancelling a finished run is refused except for idempotent repeat of `cancelled`.
+  cancelling a finished run is refused except for idempotent repeat of `cancelled`. If
+  cancellation is requested while an adapter call is in flight and that call then fails
+  or times out, the actual outcome takes precedence: the run ends `failed` or
+  `timed_out` (never `cancelled`), the step keeps the adapter error, and the original
+  cancellation reason is preserved in `cancel_reason`, as a suffix of `error_message`,
+  and in the log, audit and incident metadata. If the in-flight call succeeds, the step
+  is recorded as succeeded and remaining steps are skipped.
 - **Timeout** — a run-level timeout (5–3600 s, default 300) and per-step timeout mark the
   run `timed_out`, preserve evidence and escalate the incident.
 - **Partial execution** — if a step fails, remaining steps are marked `skipped`; the run
@@ -146,9 +174,19 @@ available. A simulated run can never pass verification.
   execution starts. Irreversible actions have no automated rollback contract.
 - Rollback must be requested by an admin or operator, is refused while the run is active
   or when no contract exists, and is idempotent via `rollback_idempotency_key`.
+- The claim re-reads the run under `SELECT … FOR UPDATE`; a concurrent request while a
+  rollback lease is live is rejected with 409, and a completed rollback returns the
+  existing run. Each step claim re-locks the run and is fenced by the rollback lease
+  generation (`lease_owner`, `lease_generation`, `lease_expires_at`, 60 s). A stale
+  rollback attempt is discarded before any result or audit write.
+- If a rollback worker crashes or its lease expires mid-rollback, a later rollback
+  request resumes it: completed steps are reported as idempotent replays and incomplete
+  steps are retried with the same `rollback_idempotency_key`.
 - Rollback steps run through the same restricted adapters; each rollback attempt is
   logged and audited (`execution.rollback_started`, `execution.rollback_completed` or
-  `execution.rollback_failed`).
+  `execution.rollback_failed`). A binding or allowlist error while resolving a rollback
+  step is recorded as that step failing (`execution.rollback_step_failed`) and rollback
+  continues to verification instead of aborting the request.
 - Rollback success is never inferred from the API call: after rollback, the pre-action
   snapshot is compared against a fresh snapshot. If verification fails, the run stays
   `failed`, `rollback_status` is `failed` and the incident is escalated again.
@@ -158,6 +196,10 @@ available. A simulated run can never pass verification.
 | Risk | Control |
 | --- | --- |
 | Concurrent execution | Per-plan row lock (`SELECT … FOR UPDATE`), unique `plan_id` on runs, lease check before each stage |
+| Concurrent rollback | Run row lock for the claim, 409 while a rollback lease is live, per-step lease-generation fencing |
+| Stale worker or rollback | `lease_generation` rechecked under the row lock before dispatch, verify, cancel, recovery and rollback writes; stale outcomes discarded |
+| Cancellation during in-flight failure | Actual failure/timeout outcome wins; cancel reason preserved; a failed action is never reported as cancelled |
+| Duplicate external side effects | Idempotency key on each step and rollback call; `http_service` sends `Idempotency-Key`, Docker restart has no dedupe; exactly-once is not guaranteed |
 | Duplicate actions | Per-step idempotency keys (`exec:`/`rb:`), persisted attempts, idempotent request key returns existing run |
 | Approval replay | A plan can execute at most once; rejected/expired approvals cannot execute |
 | Target substitution | Target is bound to a binding; binding type, target kind, service attachment and container reference are validated; digest binds the approved plan |
@@ -207,7 +249,18 @@ operation not allowlisted; unsafe binding endpoints; policy change after approva
 cancellation (mid-run and after success); worker crash recovery; concurrent requests
 creating exactly one run; audit persistence.
 
-Full backend suite: 167 passed with no skipped tests (`pytest -q -rs` against PostgreSQL).
+Execution concurrency hardening tests (`backend/tests/test_execution_cancellation.py`,
+10 tests) cover: cancellation during authorization and during the transition to verifying
+without overwriting state; stale worker results after lease loss are discarded; recovery
+takes over expired leases without duplicate step execution; concurrent rollback requests
+execute once and reject the duplicate with 409; an expired rollback lease is resumed
+without the stale attempt overwriting results or audit; an adapter error during a
+pending cancellation ends `failed` with the adapter outcome and cancel reason preserved;
+a rollback binding/allowlist error is recorded as a failed step with audit entries
+instead of returning an unhandled error or leaving rollback `running`.
+
+Full backend suite: 267 passed in 312.33s with no skipped tests (`pytest -q -ra` against
+PostgreSQL, 2026-12-28, including the 10 execution concurrency hardening tests).
 
 ## 12. Limitations
 

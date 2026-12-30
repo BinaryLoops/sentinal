@@ -14,7 +14,7 @@ on the current code; anything else is marked as not verified.
 | M3 | Intelligent detection and root cause | VERIFIED | detection, correlation, RCA, investigations, dependency graph; tests green |
 | M4 | Knowledge intelligence and RAG | VERIFIED | ingestion, retrieval, citations, gaps, audit; evaluation report in `docs/milestone-4-evaluation.md` |
 | M5 | Intelligent remediation and policy engine | VERIFIED | policies, plans, approvals, audit; tests green (`docs/milestone-5-design.md` not written) |
-| M6 | Secure execution and recovery verification | VERIFIED | adapters, state machine, rollback, verification; `docs/milestone-6-design.md` |
+| M6 | Secure execution and recovery verification | VERIFIED | adapters, state machine, rollback, verification; `docs/milestone-6-design.md`; lease-generation fencing, concurrent-rollback guard and cancellation/adapter-error precedence (`tests/test_execution_cancellation.py`, 10 tests); migration `9d1e4c7a2b10` (upgrade/downgrade validated) |
 | M7 | Autonomous operations orchestrator | VERIFIED | orchestration engine, worker, Operations Center; `docs/milestone-7-design.md` |
 | M8 | Enterprise security and governance | IMPLEMENTED | migration `f80ee1093ef7` applied to `sentinel` and `sentinel_test`; RBAC, sessions, MFA, audit chain, security API; no `docs/milestone-8-security.md` |
 | M9 | Reliability, scalability and performance | NOT IMPLEMENTED | — |
@@ -135,8 +135,20 @@ cd backend && DATABASE_URL='postgresql+psycopg://postgres@127.0.0.1:5432/sentine
 
 ## Last check results (2026-12-28, current code)
 
-- Backend: `pytest -q` — 255 passed, 0 failed (includes 15 SRE tests, 14 command
-  center tests and 14 twin simulation tests).
+- Backend: `pytest -q -ra` — 267 passed, 0 failed in 312.33s against `sentinel_test`
+  (includes 10 execution concurrency hardening tests in
+  `tests/test_execution_cancellation.py`); `compileall` and `import app.main` clean.
+- Migration `9d1e4c7a2b10`: upgraded, downgraded to `fa34b07874e6`, re-upgraded and
+  offline SQL generated on a fresh PostgreSQL database.
+- Execution concurrency hardening (2026-12-28): execution and rollback writes are fenced
+  by `lease_owner`/`lease_generation`; concurrent rollback requests are rejected with 409
+  while a rollback lease is live and an expired rollback lease resumes; an adapter
+  error while cancellation is pending ends `failed`/`timed_out` with the error and the
+  original cancel reason preserved; a rollback binding/allowlist error is recorded as a
+  failed rollback step (HTTP 200, `rollback_status=failed`) instead of an unhandled
+  error. Lease fencing stops stale commits, not duplicate
+  external side effects: `http_service` sends `Idempotency-Key` (the target must honor
+  it), Docker Engine restart has no dedupe, so exactly-once is not guaranteed.
 - Frontend: `npm run typecheck` clean; `npm run test -- --run` — 50 passed in 7 files
   (including 11 command center page tests and 4 SRE page tests); `npm run build`
   succeeded.
@@ -160,3 +172,10 @@ cd backend && DATABASE_URL='postgresql+psycopg://postgres@127.0.0.1:5432/sentine
   model; see `docs/milestone-13-design.md`.
 - No `CHANGELOG.md` exists in the repository; milestone changes are recorded in the README
   and `docs/OVERNIGHT_ENGINEERING_LOG.md`.
+- Execution lease fencing prevents stale workers or rollback attempts from committing
+  state, but external actions can still be duplicated when a lease expires mid-call;
+  exactly-once depends on target-side idempotency (`docs/milestone-6-design.md` §4).
+  Docker Engine container restart has no idempotency-key dedupe; `http_service` sends
+  `Idempotency-Key` and the target must honor it.
+- A rollback interrupted by a crash or expired lease resumes on a later rollback
+  request; the background recovery worker does not resume rollbacks.

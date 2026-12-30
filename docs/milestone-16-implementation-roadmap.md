@@ -1,7 +1,8 @@
 # Milestone 16 — Implementation roadmap and test strategy
 
-Status: **design complete; implementation not started.** This document plans
-Phase 2. No implementation task below has been started.
+Status: **design complete; P0 contract freeze complete (documents only); P1–P9 implementation not started.** This document plans
+Phase 2. The P0 scaffolding tasks listed below were not part of the documentation-only P0
+contract freeze and move to P1; no implementation task below has been started.
 
 Inputs: [design](milestone-16-design.md),
 [data model](milestone-16-data-model.md),
@@ -30,7 +31,12 @@ gate.
 
 ### P0 — Contract and scaffolding (size: S)
 
-Tasks:
+As executed, P0 was the documentation-only contract confirmation recorded in
+`milestone-16-p0-contract-freeze.md` (AD-01–AD-10 confirmed, PC-01–PC-11 accepted,
+CR-01–CR-17 resolved). The scaffolding tasks listed in this section were not started at P0
+and move to P1; they are not part of the completed P0 contract freeze.
+
+Original tasks:
 
 1. Add the 5 permissions to `backend/app/security/permissions.py` and the role
    matrix additions.
@@ -538,9 +544,9 @@ Rollback:
 - [ ] No real infrastructure was called and no secret appears in any file,
       log, audit detail or response.
 
-## Phase 1 status (this change)
+## Phase status (this change)
 
-Design only — completed:
+Phase 1 design — completed:
 
 - `docs/milestone-16-design.md`
 - `docs/milestone-16-data-model.md`
@@ -548,5 +554,10 @@ Design only — completed:
 - `docs/milestone-16-implementation-roadmap.md`
 - `docs/ENGINEERING_STATUS.md` updated with M16 design status
 
-Not started: every P0–P9 task above, all application code, migration, tests
-and frontend work.
+P0 contract freeze — completed (documents only):
+
+- `docs/milestone-16-p0-contract-freeze.md`
+
+Not started: P1–P9 tasks, the P0 scaffolding tasks moved to P1 (five
+`reliability:*` permission constants and the `app/reliability/` package
+skeleton), all application code, migration, tests and frontend work.

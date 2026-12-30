@@ -4,9 +4,13 @@ Status: **P0 complete — contracts frozen; implementation not started.**
 
 Baseline commit: `cdaffa17bc5e49f674adbcebef6647d7e37f5d46` (branch `main`).
 P0 scope: documentation only. No application code, migration, route, schema,
-test, frontend or dependency changed. The Phase 1 and Phase 2 documents are
-preserved unchanged; this document is the normative contract wherever an
-earlier document conflicts with it. Each conflict is recorded as a `CR-*`
+test, frontend or dependency changed. The scaffolding tasks listed under P0 in
+the roadmap (five `reliability:*` permission constants and the `app/reliability/`
+package skeleton) were not part of this documentation-only P0 and move to P1.
+The Phase 1 and Phase 2 documents are preserved apart from status notes synced
+during the M16 final engineering review; this document is the normative
+contract wherever an earlier document conflicts with it. Each conflict is
+recorded as a `CR-*`
 entry and applies only through the frozen resolution in this document.
 
 ## 1. Frozen invariants and authority
