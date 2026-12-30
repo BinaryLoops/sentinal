@@ -112,6 +112,23 @@ def _plan_for_run(db: Session, run: ExecutionRun) -> RemediationPlan | None:
     return load_plan(db, run.plan_id)
 
 
+def _claim_lease(run: ExecutionRun, worker: str, now: datetime | None = None) -> int:
+    """Take ownership of the run with a new fencing generation; the previous holder becomes stale."""
+    now = now or utcnow()
+    run.lease_owner = worker
+    run.lease_generation = int(run.lease_generation or 0) + 1
+    run.lease_expires_at = now + timedelta(seconds=LEASE_SECONDS)
+    return run.lease_generation
+
+
+def _lease_held(run: ExecutionRun, worker: str, generation: int) -> bool:
+    return run.lease_owner == worker and int(run.lease_generation or 0) == generation
+
+
+def _cancel_reason(run: ExecutionRun, default: str) -> str:
+    return run.cancel_reason or run.error_message or default
+
+
 def _reject_plan(
     db: Session,
     plan: RemediationPlan,
@@ -617,19 +634,32 @@ def _fail_run(
             _set_action_status(plan, other.sequence, RemediationActionStatus.skipped)
     run.status = ExecutionRunStatus.timed_out if timed_out else ExecutionRunStatus.failed
     run.finished_at = now
-    run.error_message = reason
+    cancel_details: dict[str, Any] = {}
+    if run.cancel_requested:
+        cancel_reason = run.cancel_reason or run.error_message or "not recorded"
+        cancel_details = {"cancel_requested": True, "cancel_reason": cancel_reason}
+        run.error_message = f"{reason} (cancellation pending: {cancel_reason})"
+    else:
+        run.error_message = reason
     run.stage_message = "Timed out." if timed_out else "Execution failed."
     _refresh_rollback_status(run)
     if plan is not None and plan.status == RemediationPlanStatus.executing:
         plan.status = RemediationPlanStatus.failed
         plan.executed_at = now
-    log_event(db, run, "error", run.status.value, reason, {"step": step.sequence if step is not None else None})
+    log_event(
+        db,
+        run,
+        "error",
+        run.status.value,
+        run.error_message,
+        {"step": step.sequence if step is not None else None, **cancel_details},
+    )
     audit(
         db,
         actor,
         "execution.timed_out" if timed_out else "execution.failed",
         run,
-        details={"reference": run.reference, "reason": reason, "step": step.sequence if step is not None else None},
+        details={"reference": run.reference, "reason": reason, "step": step.sequence if step is not None else None, **cancel_details},
     )
     incident_event(
         db,
@@ -637,7 +667,7 @@ def _fail_run(
         IncidentEventType.execution_failed,
         f"Execution {run.reference} {'timed out' if timed_out else 'failed'}: {reason}",
         actor=actor,
-        metadata={"run_id": str(run.id), "reference": run.reference, "reason": reason},
+        metadata={"run_id": str(run.id), "reference": run.reference, "reason": reason, **cancel_details},
     )
     incident = db.get(Incident, run.incident_id)
     if incident is not None:
@@ -653,12 +683,21 @@ def _step_binding(db: Session, step: ExecutionStep) -> adapters.InfrastructureBi
     return adapters.resolve_binding(db, step.action_type, (step.target or {}).get("kind") or "", (step.target or {}).get("id"), strict=True)
 
 
-def _validate_stage(db: Session, run: ExecutionRun, worker: str) -> None:
+def _validate_stage(db: Session, run_id: uuid.UUID, worker: str, generation: int) -> None:
+    run = load_run(db, run_id)
     now = utcnow()
-    run.lease_owner = worker
-    run.lease_expires_at = now + timedelta(seconds=LEASE_SECONDS)
     plan = _plan_for_run(db, run)
     failures = _plan_gate_checks(db, plan, run.plan_digest, now, allow_executing=True)
+    fresh = _fresh_policy_for_plan(db, plan, now) if not failures else {}
+    run = load_run(db, run_id, lock=True)
+    if run.status != ExecutionRunStatus.validating or not _lease_held(run, worker, generation):
+        db.rollback()
+        return
+    if run.cancel_requested:
+        _cancel_remaining(db, run, None, _cancel_reason(run, "Cancellation requested before validation completed."))
+        return
+    plan = _plan_for_run(db, run)
+    run.lease_expires_at = utcnow() + timedelta(seconds=LEASE_SECONDS)
     run.validation = {
         **(run.validation or {}),
         "revalidated_at": now.isoformat(),
@@ -677,7 +716,6 @@ def _validate_stage(db: Session, run: ExecutionRun, worker: str) -> None:
             remediation_audit(db, None, "plan.invalidated", "remediation_plan", plan.id, plan=plan, details={"reason": reason})
         _fail_run(db, run, reason=reason)
         return
-    fresh = _fresh_policy_for_plan(db, plan, now)
     run.authorization = {
         **(run.authorization or {}),
         "validated_at": now.isoformat(),
@@ -701,10 +739,21 @@ def _validate_stage(db: Session, run: ExecutionRun, worker: str) -> None:
     db.commit()
 
 
-def _authorize_stage(db: Session, run: ExecutionRun) -> None:
-    now = utcnow()
+def _authorize_stage(db: Session, run_id: uuid.UUID, worker: str, generation: int) -> None:
+    run = load_run(db, run_id)
+    collected = None
     if not run.pre_state or not run.pre_state.get("targets"):
-        run.pre_state = collect_state(db, run, phase="pre")
+        collected = collect_state(db, run, phase="pre")
+    run = load_run(db, run_id, lock=True)
+    if run.status != ExecutionRunStatus.authorized or not _lease_held(run, worker, generation):
+        db.rollback()
+        return
+    if run.cancel_requested:
+        _cancel_remaining(db, run, None, _cancel_reason(run, "Cancellation requested before execution started."))
+        return
+    now = utcnow()
+    if collected is not None and (not run.pre_state or not run.pre_state.get("targets")):
+        run.pre_state = collected
     contract = materialize_contract(run, run.pre_state)
     run.rollback_contract = contract
     if run.rollback_status != RollbackStatus.completed:
@@ -732,18 +781,31 @@ def _authorize_stage(db: Session, run: ExecutionRun) -> None:
     db.commit()
 
 
-def _execute_stage(db: Session, run: ExecutionRun, worker: str) -> None:
+def _execute_stage(db: Session, run_id: uuid.UUID, worker: str, generation: int) -> None:
+    run = load_run(db, run_id)
     for step_id in [step.id for step in sorted(run.steps, key=lambda s: s.sequence)]:
-        run = load_run(db, run.id)
-        if run.status != ExecutionRunStatus.executing:
+        # Lock the run row so a concurrent cancel or recovery serializes with step dispatch:
+        # either it sees this step executing (and flags cancel_requested) or we see the run
+        # already cancelled or recovered by a newer lease generation and never dispatch.
+        run = load_run(db, run_id, lock=True)
+        if run.status != ExecutionRunStatus.executing or not _lease_held(run, worker, generation):
+            db.rollback()
             return
-        step = next(s for s in run.steps if s.id == step_id)
+        step = next((s for s in run.steps if s.id == step_id), None)
+        if step is None:
+            db.rollback()
+            continue
+        if step.status == ExecutionStepStatus.executing:
+            db.rollback()
+            return
         if run.cancel_requested:
-            _cancel_remaining(db, run, None, "Cancellation requested; remaining actions were not executed.")
+            _cancel_remaining(db, run, None, _cancel_reason(run, "Cancellation requested; remaining actions were not executed."))
             return
         if step.status == ExecutionStepStatus.succeeded:
+            db.rollback()
             continue
         if step.status in (ExecutionStepStatus.failed, ExecutionStepStatus.timed_out, ExecutionStepStatus.skipped):
+            db.rollback()
             continue
         now = utcnow()
         if run.timeout_at is not None and now >= as_utc(run.timeout_at):
@@ -763,6 +825,7 @@ def _execute_stage(db: Session, run: ExecutionRun, worker: str) -> None:
         step.started_at = step.started_at or now
         step.timeout_at = now + timedelta(seconds=min(120, max(5, int((as_utc(run.timeout_at) - now).total_seconds()))))
         run.lease_owner = worker
+        run.lease_generation = generation
         run.lease_expires_at = now + timedelta(seconds=LEASE_SECONDS)
         run.stage_message = f"Executing step #{step.sequence}: {step.action_type}."
         log_event(
@@ -784,7 +847,10 @@ def _execute_stage(db: Session, run: ExecutionRun, worker: str) -> None:
                 step.idempotency_key,
             )
         except adapters.AdapterError as exc:
-            run = load_run(db, run.id)
+            run = load_run(db, run_id, lock=True)
+            if run.status != ExecutionRunStatus.executing or not _lease_held(run, worker, generation):
+                db.rollback()
+                return
             step = next(s for s in run.steps if s.id == step_id)
             step.status = ExecutionStepStatus.timed_out if exc.timed_out else ExecutionStepStatus.failed
             step.error_message = exc.message
@@ -798,7 +864,10 @@ def _execute_stage(db: Session, run: ExecutionRun, worker: str) -> None:
                 timed_out=exc.timed_out,
             )
             return
-        run = load_run(db, run.id)
+        run = load_run(db, run_id, lock=True)
+        if run.status != ExecutionRunStatus.executing or not _lease_held(run, worker, generation):
+            db.rollback()
+            return
         step = next(s for s in run.steps if s.id == step_id)
         step.status = ExecutionStepStatus.succeeded
         step.result = result.as_dict()
@@ -824,40 +893,61 @@ def _execute_stage(db: Session, run: ExecutionRun, worker: str) -> None:
         )
         db.commit()
         if run.timeout_at is not None and utcnow() >= as_utc(run.timeout_at):
-            run = load_run(db, run.id)
+            run = load_run(db, run_id, lock=True)
+            if run.status != ExecutionRunStatus.executing or not _lease_held(run, worker, generation):
+                db.rollback()
+                return
             _fail_run(db, run, reason="Execution timed out after the last step completed.", timed_out=True)
             return
-    run = load_run(db, run.id)
-    if run.status != ExecutionRunStatus.executing:
+    run = load_run(db, run_id, lock=True)
+    if run.status != ExecutionRunStatus.executing or not _lease_held(run, worker, generation):
+        db.rollback()
         return
     if run.cancel_requested:
-        _cancel_remaining(db, run, None, "Cancellation requested; remaining actions were not executed.")
+        _cancel_remaining(db, run, None, _cancel_reason(run, "Cancellation requested; remaining actions were not executed."))
         return
+    run.lease_expires_at = utcnow() + timedelta(seconds=LEASE_SECONDS)
     run.status = ExecutionRunStatus.verifying
     run.stage_message = "Collecting fresh telemetry and verifying recovery."
     log_event(db, run, "info", "verifying", "All steps succeeded; starting post-action verification.", {})
     db.commit()
 
 
-def _verify_stage(db: Session, run: ExecutionRun) -> None:
+def _verify_stage(db: Session, run_id: uuid.UUID, worker: str, generation: int) -> None:
+    run = load_run(db, run_id, lock=True)
+    if run.status != ExecutionRunStatus.verifying or not _lease_held(run, worker, generation):
+        db.rollback()
+        return
     if run.cancel_requested:
-        _cancel_remaining(db, run, None, "Cancellation requested before verification completed.")
+        _cancel_remaining(db, run, None, _cancel_reason(run, "Cancellation requested before verification completed."))
+        return
+    pre_state = run.pre_state or {}
+    started_at = run.started_at
+    db.rollback()
+    # Collect and evaluate outside the row lock; the worker never holds the lock across network I/O.
+    run = load_run(db, run_id)
+    post_state = collect_state(db, run, phase="post")
+    result = evaluate(run, pre_state, post_state)
+    run = load_run(db, run_id, lock=True)
+    if run.status != ExecutionRunStatus.verifying or not _lease_held(run, worker, generation):
+        db.rollback()
+        return
+    if run.cancel_requested:
+        _cancel_remaining(db, run, None, _cancel_reason(run, "Cancellation requested before verification completed."))
         return
     now = utcnow()
     run.lease_expires_at = now + timedelta(seconds=LEASE_SECONDS)
-    post_state = collect_state(db, run, phase="post")
-    result = evaluate(run, run.pre_state or {}, post_state)
     run.post_state = post_state
     run.verification_result = result
     verification_status = VerificationStatus(result["status"])
-    duration_ms = int((now - as_utc(run.started_at)).total_seconds() * 1000) if run.started_at else None
+    duration_ms = int((now - as_utc(started_at)).total_seconds() * 1000) if started_at else None
     record = db.scalar(select(ExecutionVerification).where(ExecutionVerification.run_id == run.id))
     if record is None:
         record = ExecutionVerification(run_id=run.id)
         db.add(record)
     record.status = verification_status
     record.criteria = result["criteria"]
-    record.pre_state = run.pre_state
+    record.pre_state = pre_state
     record.post_state = post_state
     record.telemetry = post_state.get("telemetry") or {}
     record.alerts = post_state.get("alerts") or {}
@@ -969,31 +1059,41 @@ def _verify_stage(db: Session, run: ExecutionRun) -> None:
 def advance_run(db: Session, run_id: uuid.UUID, *, worker: str = "worker") -> ExecutionRun:
     """Drive a run through its stages, committing at every stage boundary."""
     for _ in range(12):
-        run = load_run(db, run_id)
+        run = load_run(db, run_id, lock=True)
         if run.status in TERMINAL_STATUSES or run.status == ExecutionRunStatus.rolling_back:
+            db.rollback()
             return run
-        now = utcnow()
-        run.lease_owner = worker
-        run.lease_expires_at = now + timedelta(seconds=LEASE_SECONDS)
-        if run.status == ExecutionRunStatus.pending:
+        lease = as_utc(run.lease_expires_at)
+        if lease is not None and lease > utcnow() and run.lease_owner not in (None, worker):
+            # Another worker holds a live lease; let it finish instead of stealing the run.
+            db.rollback()
+            return run
+        generation = _claim_lease(run, worker)
+        status = run.status
+        if status == ExecutionRunStatus.pending:
             run.status = ExecutionRunStatus.validating
             run.stage_message = "Validating approval, plan digest, policy and targets."
             log_event(db, run, "info", "pending", "Execution entered validation.", {"plan_digest": run.plan_digest})
             db.commit()
             continue
-        if run.status == ExecutionRunStatus.validating:
-            _validate_stage(db, run, worker)
-            continue
-        if run.status == ExecutionRunStatus.authorized:
-            _authorize_stage(db, run)
-            continue
-        if run.status == ExecutionRunStatus.executing:
-            _execute_stage(db, run, worker)
-            continue
-        if run.status == ExecutionRunStatus.verifying:
-            _verify_stage(db, run)
-            continue
-        return run
+        if status not in (
+            ExecutionRunStatus.validating,
+            ExecutionRunStatus.authorized,
+            ExecutionRunStatus.executing,
+            ExecutionRunStatus.verifying,
+        ):
+            db.rollback()
+            return run
+        # Persist the new lease generation before doing stage work outside the lock.
+        db.commit()
+        if status == ExecutionRunStatus.validating:
+            _validate_stage(db, run_id, worker, generation)
+        elif status == ExecutionRunStatus.authorized:
+            _authorize_stage(db, run_id, worker, generation)
+        elif status == ExecutionRunStatus.executing:
+            _execute_stage(db, run_id, worker, generation)
+        else:
+            _verify_stage(db, run_id, worker, generation)
     return load_run(db, run_id)
 
 
@@ -1006,8 +1106,9 @@ def cancel_execution_run(
 ) -> ExecutionRun:
     if not has_permission(actor, Permission.EXECUTION_OPERATE):
         raise ForbiddenError("Only administrators and operators can cancel executions.")
-    run = load_run(db, run_id)
+    run = load_run(db, run_id, lock=True)
     if run.status == ExecutionRunStatus.cancelled:
+        db.rollback()
         return run
     if run.status in TERMINAL_STATUSES:
         raise ConflictError(f"Execution {run.reference} already finished with status '{run.status.value}'.")
@@ -1017,13 +1118,15 @@ def cancel_execution_run(
     ):
         # A worker may still be inside an adapter call; flag it and stop at the next boundary.
         run.cancel_requested = True
+        if not run.cancel_reason:
+            run.cancel_reason = reason
         run.stage_message = "Cancellation requested; stopping after the current step."
         log_event(db, run, "warning", "executing", f"Cancellation requested by {actor.email}.", {"note": note})
         audit(db, actor, "execution.cancel_requested", run, details={"reference": run.reference, "note": note})
         db.commit()
         return load_run(db, run.id)
     run.cancel_requested = True
-    _cancel_remaining(db, run, actor, reason)
+    _cancel_remaining(db, run, actor, _cancel_reason(run, reason))
     return load_run(db, run.id)
 
 
@@ -1042,22 +1145,39 @@ def recover_execution_runs(
     candidates = list(db.scalars(stmt))
     resumed: list[ExecutionRun] = []
     for candidate_id in candidates:
-        run = load_run(db, candidate_id)
+        # Claim under a row lock: two recovery workers cannot both see the expired lease
+        # and claim the same run. The claim is committed before dispatch.
+        run = load_run(db, candidate_id, lock=True)
         if run.status not in ACTIVE_STATUSES:
+            db.rollback()
             continue
         lease = as_utc(run.lease_expires_at)
         if lease is not None and lease > now:
+            db.rollback()
             continue
         previous_owner = run.lease_owner or "unknown"
+        previous_generation = int(run.lease_generation or 0)
+        generation = _claim_lease(run, worker, utcnow())
         log_event(
             db,
             run,
             "warning",
             "recovery",
             f"Recovering execution in stage '{run.status.value}' after lease expiry of worker '{previous_owner}'.",
-            {"previous_worker": previous_owner, "stage": run.status.value},
+            {"previous_worker": previous_owner, "stage": run.status.value, "previous_lease_generation": previous_generation},
         )
-        audit(db, None, "execution.recovered", run, details={"stage": run.status.value, "previous_worker": previous_owner})
+        audit(
+            db,
+            None,
+            "execution.recovered",
+            run,
+            details={
+                "stage": run.status.value,
+                "previous_worker": previous_owner,
+                "previous_lease_generation": previous_generation,
+                "lease_generation": generation,
+            },
+        )
         retry_failure: str | None = None
         for step in sorted(run.steps, key=lambda s: s.sequence):
             if step.status != ExecutionStepStatus.executing:
@@ -1077,8 +1197,6 @@ def recover_execution_runs(
                 step.finished_at = utcnow()
                 step.error_message = "Interrupted too many times; step abandoned during recovery."
                 retry_failure = f"Step #{step.sequence} ({step.action_type}) did not complete after {step.attempts} attempts."
-        run.lease_owner = worker
-        run.lease_expires_at = utcnow() + timedelta(seconds=LEASE_SECONDS)
         db.commit()
         if retry_failure is not None:
             run = load_run(db, run.id)

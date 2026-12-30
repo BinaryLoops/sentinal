@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -284,6 +285,13 @@ def verify_rollback(pre_state: dict[str, Any], post_state: dict[str, Any]) -> di
     }
 
 
+ROLLBACK_LEASE_SECONDS = 60
+
+
+def _rollback_lease_held(run: ExecutionRun, worker: str, generation: int) -> bool:
+    return run.lease_owner == worker and int(run.lease_generation or 0) == generation
+
+
 def request_rollback(
     db: Session,
     run_id: uuid.UUID,
@@ -292,15 +300,24 @@ def request_rollback(
     note: str | None = None,
     worker: str = "rollback",
 ) -> ExecutionRun:
-    run = load_run(db, run_id)
+    run = load_run(db, run_id, lock=True)
     if not has_permission(actor, Permission.EXECUTION_OPERATE):
+        db.rollback()
         raise ForbiddenError("Only administrators and operators can request rollback.")
     if run.status == ExecutionRunStatus.rolled_back and run.rollback_status == RollbackStatus.completed:
+        db.rollback()
         return run
     if run.rollback_status == RollbackStatus.completed:
+        db.rollback()
         return run
     if run.status in ACTIVE_STATUSES:
+        db.rollback()
         raise ConflictError("Execution is still in progress; cancel it before requesting rollback.")
+    now = utcnow()
+    resuming = run.rollback_status == RollbackStatus.running
+    if resuming and run.lease_expires_at is not None and as_utc(run.lease_expires_at) > now:
+        db.rollback()
+        raise ConflictError(f"Rollback is already in progress for execution {run.reference}.")
     available_steps = [
         step
         for step in run.steps
@@ -310,11 +327,15 @@ def request_rollback(
         in (ExecutionStepStatus.succeeded, ExecutionStepStatus.failed, ExecutionStepStatus.timed_out, ExecutionStepStatus.executing)
         and step.rollback_status != "completed"
     ]
-    if not available_steps:
+    if not available_steps and not resuming:
+        db.rollback()
         raise ConflictError(
             "No safe automated rollback is available for this execution. Follow the action's manual rollback guidance."
         )
-    now = utcnow()
+    generation = int(run.lease_generation or 0) + 1
+    run.lease_owner = worker
+    run.lease_generation = generation
+    run.lease_expires_at = now + timedelta(seconds=ROLLBACK_LEASE_SECONDS)
     run.rollback_status = RollbackStatus.running
     run.rollback_requested_by = actor.id
     run.rollback_requested_by_email = actor.email
@@ -333,7 +354,16 @@ def request_rollback(
     db.commit()
 
     step_results: list[dict[str, Any]] = []
-    for step in sorted(run.steps, key=lambda s: s.sequence, reverse=True):
+    step_ids = [step.id for step in sorted(run.steps, key=lambda s: s.sequence, reverse=True)]
+    for step_id in step_ids:
+        run = load_run(db, run_id, lock=True)
+        if not _rollback_lease_held(run, worker, generation):
+            db.rollback()
+            return load_run(db, run_id)
+        step = next((s for s in run.steps if s.id == step_id), None)
+        if step is None:
+            db.rollback()
+            continue
         attempted = step.started_at is not None or step.attempts > 0
         if not step.rollback_available:
             log_event(
@@ -345,26 +375,52 @@ def request_rollback(
                 {"sequence": step.sequence},
             )
             step_results.append({"sequence": step.sequence, "status": "not_available", "reason": step.rollback_reason})
+            db.commit()
             continue
         if not attempted:
             step_results.append({"sequence": step.sequence, "status": "skipped_not_executed"})
+            db.rollback()
             continue
         if step.rollback_status == "completed":
             step_results.append({"sequence": step.sequence, "status": "completed", "idempotent_replay": True})
+            db.rollback()
             continue
-        step.rollback_status = "running"
-        step.rollback_attempts = (step.rollback_attempts or 0) + 1
-        db.commit()
+        sequence = step.sequence
+        binding = None
+        binding_error: adapters.AdapterError | None = None
         try:
             binding = _binding_for_step(db, step)
-            action_type = OP_TO_ACTION_TYPE.get(step.rollback_operation or "", step.action_type)
-            result = adapters.execute(
-                binding,
-                action_type,
-                step.target or {},
-                step.rollback_parameters or {},
-                step.rollback_idempotency_key,
-            )
+        except adapters.AdapterError as exc:
+            binding_error = exc
+        action_type = OP_TO_ACTION_TYPE.get(step.rollback_operation or "", step.action_type)
+        target = dict(step.target or {})
+        parameters = dict(step.rollback_parameters or {})
+        idempotency_key = step.rollback_idempotency_key
+        step.rollback_status = "running"
+        step.rollback_attempts = (step.rollback_attempts or 0) + 1
+        run.lease_owner = worker
+        run.lease_generation = generation
+        run.lease_expires_at = utcnow() + timedelta(seconds=ROLLBACK_LEASE_SECONDS)
+        db.commit()
+        if binding_error is not None:
+            outcome: tuple[str, Any] = ("error", binding_error)
+        else:
+            try:
+                result = adapters.execute(binding, action_type, target, parameters, idempotency_key)
+                outcome = ("ok", result)
+            except adapters.AdapterError as exc:
+                outcome = ("error", exc)
+
+        run = load_run(db, run_id, lock=True)
+        if not _rollback_lease_held(run, worker, generation):
+            db.rollback()
+            return load_run(db, run_id)
+        step = next((s for s in run.steps if s.id == step_id), None)
+        if step is None:
+            db.rollback()
+            continue
+        if outcome[0] == "ok":
+            result = outcome[1]
             step.rollback_status = "completed"
             step.rollback_result = result.as_dict()
             step.rollback_finished_at = utcnow()
@@ -373,18 +429,19 @@ def request_rollback(
                 run,
                 "info",
                 "rolling_back",
-                f"Rollback of step #{step.sequence} ({step.action_type}) completed: {result.message}",
-                {"sequence": step.sequence, "result": step.rollback_result},
+                f"Rollback of step #{sequence} ({step.action_type}) completed: {result.message}",
+                {"sequence": sequence, "result": step.rollback_result},
             )
             audit(
                 db,
                 actor,
                 "execution.rollback_step_succeeded",
                 run,
-                details={"sequence": step.sequence, "operation": step.rollback_operation, "result": step.rollback_result},
+                details={"sequence": sequence, "operation": step.rollback_operation, "result": step.rollback_result},
             )
-            step_results.append({"sequence": step.sequence, "status": "completed"})
-        except adapters.AdapterError as exc:
+            step_results.append({"sequence": sequence, "status": "completed"})
+        else:
+            exc = outcome[1]
             step.rollback_status = "failed"
             step.rollback_result = {"ok": False, "error": exc.message, "status_code": exc.status_code}
             step.rollback_finished_at = utcnow()
@@ -393,23 +450,27 @@ def request_rollback(
                 run,
                 "error",
                 "rolling_back",
-                f"Rollback of step #{step.sequence} ({step.action_type}) failed: {exc.message}",
-                {"sequence": step.sequence, "error": exc.message},
+                f"Rollback of step #{sequence} ({step.action_type}) failed: {exc.message}",
+                {"sequence": sequence, "error": exc.message},
             )
             audit(
                 db,
                 actor,
                 "execution.rollback_step_failed",
                 run,
-                details={"sequence": step.sequence, "error": exc.message},
+                details={"sequence": sequence, "error": exc.message},
             )
-            step_results.append({"sequence": step.sequence, "status": "failed", "error": exc.message})
+            step_results.append({"sequence": sequence, "status": "failed", "error": exc.message})
         db.commit()
 
     post_state = collect_state(db, run, phase="post_rollback")
     verification = verify_rollback(run.pre_state or {}, post_state)
     steps_ok = all(r["status"] in ("completed", "not_available", "skipped_not_executed") for r in step_results)
     verified = bool(steps_ok and verification["passed"])
+    run = load_run(db, run_id, lock=True)
+    if not _rollback_lease_held(run, worker, generation):
+        db.rollback()
+        return load_run(db, run_id)
     finished = utcnow()
     run.rollback_finished_at = finished
     run.rollback_result = {
@@ -457,4 +518,4 @@ def request_rollback(
                 run=run,
             )
     db.commit()
-    return load_run(db, run.id)
+    return load_run(db, run_id)

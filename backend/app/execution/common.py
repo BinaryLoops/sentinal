@@ -128,8 +128,8 @@ def escalate_incident(
     return {"previous_severity": old.value, "new_severity": new.value, "escalated": changed}
 
 
-def load_run(db: Session, run_id: uuid.UUID) -> ExecutionRun:
-    run = db.scalar(
+def load_run(db: Session, run_id: uuid.UUID, *, lock: bool = False) -> ExecutionRun:
+    stmt = (
         select(ExecutionRun)
         .options(
             selectinload(ExecutionRun.steps),
@@ -139,6 +139,9 @@ def load_run(db: Session, run_id: uuid.UUID) -> ExecutionRun:
         .where(ExecutionRun.id == run_id)
         .execution_options(populate_existing=True)
     )
+    if lock:
+        stmt = stmt.with_for_update()
+    run = db.scalar(stmt)
     if run is None:
         raise NotFoundError("Execution run not found")
     return run
