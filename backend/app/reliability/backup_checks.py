@@ -103,9 +103,10 @@ def parse_cron(expression: str | None) -> dict[str, set[int]]:
             f"invalid_cron: macros such as '{text}' are not supported"
         )
     parts = text.split()
-    if len(parts) != 5:
+    expected_fields = len(CRON_FIELDS)
+    if len(parts) != expected_fields:
         raise InvalidCronError(
-            f"invalid_cron: expected 5 fields, got {len(parts)}"
+            f"invalid_cron: expected {expected_fields} fields, got {len(parts)}"
         )
     parsed: dict[str, set[int]] = {}
     for (name, low, high), spec in zip(CRON_FIELDS, parts):
