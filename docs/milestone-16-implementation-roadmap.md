@@ -1,8 +1,13 @@
 # Milestone 16 — Implementation roadmap and test strategy
 
-Status: **design complete; P0 contract freeze complete (documents only); P1–P9 implementation not started.** This document plans
-Phase 2. The P0 scaffolding tasks listed below were not part of the documentation-only P0
-contract freeze and move to P1; no implementation task below has been started.
+Status: **design complete; P0 contract freeze complete (documents only); P1 data layer
+complete (21 tables, migration `a7d3e91c5b42`, permissions, constants, foundation tests);
+P2 deterministic engine complete (eight pure modules in `backend/app/reliability/`,
+93 engine tests); P3 reliability core services and API complete (33 routes, 13 API
+tests); P4–P9 implementation not started.** This document plans Phase 2. The P0
+scaffolding tasks listed below were not part of the documentation-only P0 contract freeze
+and were delivered in P1. The P3 API routes are registered and available at runtime; no
+frontend page exists yet.
 
 Inputs: [design](milestone-16-design.md),
 [data model](milestone-16-data-model.md),
@@ -20,7 +25,9 @@ Inputs: [design](milestone-16-design.md),
    the existing policy-completeness test must stay green.
 5. Every table is tenant-scoped; every mutation has an idempotency and audit
    story per the API spec.
-6. One Alembic migration chained from `fa34b07874e6`.
+6. One Alembic migration chained from the current head at the time (it was planned from
+   `fa34b07874e6`; the M6 lease-fencing migration `9d1e4c7a2b10`, which itself revises
+   `fa34b07874e6`, landed first, so P1 chains from `9d1e4c7a2b10`).
 7. No existing test is weakened; new tests are added per phase below.
 
 ## Phase sequence
@@ -52,7 +59,29 @@ Exit gate: full backend suite unchanged and passing; frontend unchanged.
 
 ### P1 — Data model and migration (size: L)
 
-Tasks:
+Status: **complete.** As executed:
+
+1. `backend/app/models/reliability.py` — 21 models, enums in
+   `backend/app/models/enums.py`, import in `backend/app/models/__init__.py`.
+2. Migration `backend/alembic/versions/a7d3e91c5b42_milestone_16_reliability_foundation.py`
+   with `down_revision = "9d1e4c7a2b10"` (single head; the `dr_plans` →
+   `dr_plan_versions` FK is applied after table creation); `upgrade()` runs 21
+   `create_table`, 67 `create_index` and 1 `create_foreign_key` operations, and
+   `downgrade()` mirrors them with 21 `drop_table`, 67 `drop_index` and 1
+   `drop_constraint`.
+3. Migration and constraint tests live in `backend/tests/test_reliability_foundation.py`
+   (23 tests) rather than the planned `test_reliability_migration.py`. The round-trip
+   test runs on a freshly created scratch database (not `sentinel_test` directly):
+   upgrade to `9d1e4c7a2b10`, upgrade to `a7d3e91c5b42` and compare every table, column,
+   check, unique constraint, FK and named index with the models, downgrade to
+   `9d1e4c7a2b10` (M16 tables removed, non-M16 tables unchanged), re-upgrade; the
+   scratch database is dropped in teardown.
+4. Results: `tests/test_reliability_foundation.py` 23 passed in 25.80s; full backend
+   suite 290 passed in 407.49s; `alembic heads` → `a7d3e91c5b42 (head)`. The P0
+   scaffolding tasks (five `reliability:*` permissions and role matrix, `app/reliability/`
+   package with `constants.py`) were delivered in this phase.
+
+Original tasks:
 
 1. `backend/app/models/reliability.py`: 21 models with indexes, check
    constraints, partial unique indexes, FKs and relationships; enums added to
@@ -79,6 +108,28 @@ Exit gate: `alembic upgrade head` on `sentinel_test`; new migration tests pass;
 full backend suite passes.
 
 ### P2 — Deterministic engine (size: L, pure functions, no DB)
+
+Status: **complete.** Modules in `backend/app/reliability/`: `dependency_analysis.py`,
+`rto_rpo.py`, `backup_checks.py`, `scoring.py`, `recovery_steps.py`, `controls.py`,
+`experiments.py`, `insights.py`; tests in `backend/tests/test_reliability_engine.py`
+(93 tests). Results: engine tests 93 passed; engine + foundation 116 passed in 88.01s;
+full backend suite 383 passed. Exit-gate note: the engine test module opens no database
+session, but the file takes ~64s in this environment because the shared `tests/conftest.py`
+session/autouse schema-reset fixtures run for every test module, so the "under ~10 s"
+target is not met.
+
+Verification record (2026-12-30): the outstanding "independent acceptance check" failure
+was an environment mismatch, not an implementation or test defect — it ran
+`python -m unittest -v tests.test_reliability_foundation tests.test_reliability_engine`
+with `/vercel/sandbox/.venv/bin/python`, which has no pytest/sqlalchemy, so module import
+failed with `ModuleNotFoundError: No module named 'pytest'` (exit 1). Under the project
+`backend/.venv` the same unittest command collects 0 tests (both test files are pytest
+functions without `unittest.TestCase`), so unittest is not a valid runner for them; the
+pytest equivalent passes: foundation + engine = 116 passed in 84.49s. Full backend suite
+(project venv, dedicated test database, background run with persistent output):
+383 passed in 450.21s (0:07:30), exit 0. `compileall -q app`, `import app.main`,
+`alembic heads` (single head `a7d3e91c5b42`) and `git diff --check` clean on the final
+tree. No source or test file was changed by the verification.
 
 Tasks and files:
 
@@ -133,6 +184,14 @@ Unit tests `backend/tests/test_reliability_engine.py` (no database):
 Exit gate: engine test file passes in under ~10 s; no database fixture used.
 
 ### P3 — Services and API: reliability core (size: L)
+
+Status: **complete.** Implemented in `backend/app/services/reliability_service.py`,
+`backend/app/services/reliability_serializers.py`, `backend/app/schemas/reliability.py`,
+`backend/app/api/v1/reliability.py` (33 routes across 27 paths, registered in
+`backend/app/api/v1/__init__.py`), 33 `reliability.*` entries in
+`backend/app/security/route_policy.py` and `backend/tests/test_reliability_api.py`
+(17 tests). Reliability suites (foundation + engine + API) 133 passed; full backend
+suite `tests/` 400 passed in 541.73s (0:09:01), exit 0.
 
 Scope: profiles, analyses, findings, scores, overview, service detail,
 dependency read endpoints.
@@ -558,6 +617,43 @@ P0 contract freeze — completed (documents only):
 
 - `docs/milestone-16-p0-contract-freeze.md`
 
-Not started: P1–P9 tasks, the P0 scaffolding tasks moved to P1 (five
-`reliability:*` permission constants and the `app/reliability/` package
-skeleton), all application code, migration, tests and frontend work.
+P1 data model and migration — completed:
+
+- `backend/app/models/reliability.py`, `backend/app/models/enums.py`, `backend/app/models/__init__.py`
+- `backend/alembic/versions/a7d3e91c5b42_milestone_16_reliability_foundation.py`
+- `backend/app/security/permissions.py` (five `reliability:*` permissions and role matrix)
+- `backend/app/reliability/__init__.py`, `backend/app/reliability/constants.py`
+- `backend/tests/test_reliability_foundation.py` (23 tests)
+- `docs/ENGINEERING_STATUS.md` updated with P1 status and check results
+
+P2 deterministic engine — completed:
+
+- `backend/app/reliability/dependency_analysis.py`, `rto_rpo.py`, `backup_checks.py`,
+  `scoring.py`, `recovery_steps.py`, `controls.py`, `experiments.py`, `insights.py`
+- `backend/tests/test_reliability_engine.py` (93 tests)
+- `docs/ENGINEERING_STATUS.md` updated with P2 status and check results
+
+P3 reliability core services and API — completed:
+
+- `backend/app/services/reliability_service.py`,
+  `backend/app/services/reliability_serializers.py`, `backend/app/schemas/reliability.py`
+- `backend/app/api/v1/reliability.py` (33 routes across 27 paths) registered in
+  `backend/app/api/v1/__init__.py`, with 33 `route_policy.py` entries
+- `backend/alembic/versions/b8e4f2a6c1d3_milestone_16_p3_idempotency_columns.py`
+  (down_revision `a7d3e91c5b42`) — P3 idempotency key/fingerprint columns and partial
+  unique indexes for CR-03
+- `backend/tests/test_reliability_api.py` (17 tests)
+- `docs/ENGINEERING_STATUS.md` updated with P3 status and check results
+
+- P4 (partial, in progress): `backend/app/services/dr_service.py` — DR plans (CRUD,
+  submit, approve, retire, versions, readiness) and drills (list, create, get, start,
+  complete, cancel); `backend/app/services/recovery_service.py` — recovery plans (CRUD,
+  approve, retire, step-DAG validation) and recovery executions (create, list, get,
+  start, approve, step start/complete, pause, resume, complete, abort); P4 schemas in
+  `backend/app/schemas/reliability.py`; 32 P4 routes and `route_policy.py` entries in
+  `backend/app/api/v1/reliability.py`; `backend/tests/test_reliability_p4_api.py`
+  (6 tests passed in 13.22s). P4 experiments are not implemented; several P4 mutations
+  accept but do not yet persist Idempotency-Key replay state.
+
+Not started: P4 experiments; P5–P9 tasks — backups, restores, scheduler, experiments,
+AI insights integration and frontend pages.

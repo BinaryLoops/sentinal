@@ -15,6 +15,7 @@ from app.api.v1 import (
     monitoring,
     orchestration,
     predictive,
+    reliability,
     remediation,
     security,
     services,
@@ -44,3 +45,4 @@ api_router.include_router(sre.router)
 api_router.include_router(command.router)
 api_router.include_router(security.router)
 api_router.include_router(twin.router)
+api_router.include_router(reliability.router)

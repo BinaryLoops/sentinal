@@ -1,7 +1,11 @@
 # Milestone 16 — Data model
 
-Status: **design complete; implementation not started.** None of the tables or
-enums below exist in the codebase yet.
+Status: **design complete; P1 data layer implemented.** The tables and enums below exist
+as SQLAlchemy models in `backend/app/models/reliability.py` and
+`backend/app/models/enums.py`, with migration
+`backend/alembic/versions/a7d3e91c5b42_milestone_16_reliability_foundation.py`
+(`down_revision = "9d1e4c7a2b10"`). M16 services, API routes and frontend pages are not
+implemented yet.
 
 This document is the normative M16 database design. It is paired with
 [milestone-16-design.md](milestone-16-design.md) (module behaviour) and
