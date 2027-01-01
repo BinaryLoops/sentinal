@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SENTINEL Agent Bridge — Phase 2 Final Sign-off and Closure</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  * { box-sizing: border-box; }
+  html { font-size: 10.5pt; }
+  body {
+    margin: 0; color: #14161a; background: #ffffff;
+    font-family: Inter, "Segoe UI", Helvetica, Arial, sans-serif;
+    line-height: 1.45;
+  }
+  .page { max-width: 190mm; margin: 0 auto; padding: 0; }
+  header { border-bottom: 2px solid #14161a; padding-bottom: 10px; margin-bottom: 18px; }
+  .kicker { font-size: 8pt; letter-spacing: .12em; text-transform: uppercase; color: #5a5f6a; margin: 0 0 4px; }
+  h1 { font-size: 20pt; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .meta { font-size: 8.5pt; color: #5a5f6a; margin: 0; }
+  h2 { font-size: 12.5pt; margin: 22px 0 6px; padding-top: 8px; border-top: 1px solid #c9ccd2; page-break-after: avoid; }
+  h3 { font-size: 10.5pt; margin: 14px 0 4px; page-break-after: avoid; }
+  p { margin: 0 0 7px; }
+  ul, ol { margin: 0 0 8px; padding-left: 18px; }
+  li { margin: 0 0 3px; }
+  code { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 8.6pt; background: #f1f2f4; padding: 0 2px; border-radius: 2px; }
+  pre { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 8.4pt; background: #f6f7f9; border: 1px solid #dfe1e6; border-radius: 4px; padding: 8px 10px; white-space: pre-wrap; margin: 6px 0 10px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: 9pt; }
+  th, td { text-align: left; vertical-align: top; padding: 5px 7px; border-bottom: 1px solid #dfe1e6; }
+  th { background: #f3f4f6; font-weight: 600; }
+  @media (max-width: 640px) {
+    html { font-size: 10pt; }
+    .page { padding: 0 10px; }
+    h1 { font-size: 16pt; }
+    table, pre { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    pre { font-size: 7.6pt; }
+  }
+  .tag { display: inline-block; font-size: 7.5pt; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+  .pass { background: #e2f5e7; color: #14602c; }
+  .defer { background: #fdf1dc; color: #7a5200; }
+  .info { background: #e8f0fb; color: #1c4d8f; }
+  .verdict { border: 2px solid #14602c; border-radius: 6px; padding: 10px 14px; margin: 14px 0 18px; background: #f2faf4; }
+  .verdict strong { font-size: 13pt; }
+  footer { margin-top: 26px; padding-top: 8px; border-top: 1px solid #c9ccd2; font-size: 8pt; color: #5a5f6a; }
+  @media print { .page { max-width: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <p class="kicker">SENTINEL Agent Communication Bridge · Phase 2 sign-off and closure</p>
+  <h1>Phase 2 Final Sign-off — Agent Communication</h1>
+  <p class="meta">Branch <code>feature/agent-bridge</code> at commit <code>da7d922</code> · Signed off 2027-01-01 ·
+  Based on the Phase 2 automated QA and the live HTTP/MCP end-to-end reports of this session ·
+  No commit, push, merge or deploy performed</p>
+</header>
+
+<div class="verdict">
+  <strong>Verdict: Phase 2 COMPLETE — signed off.</strong>
+  All acceptance criteria from the Phase 0 architecture, security model, API contract and
+  implementation roadmap are implemented and tested. Two roadmap exit-gate test gaps found during
+  this review (no full-lifecycle test, no concurrency tests) were closed with four new tests rather
+  than waivered. One documentation-vs-implementation discrepancy is recorded as an explicitly
+  deferred Phase 3 OAuth requirement. No source file was modified by the sign-off itself — only
+  tests and documentation.
+</div>
+
+<h2>1. Scope and method</h2>
+<p>This sign-off consolidates two verification campaigns run in this session against the code now at
+<code>da7d922</code>:</p>
+<ul>
+  <li><strong>Offline battery</strong> — the full pytest suite against the scratch PostgreSQL database
+  <code>sentinel_bridge_test</code> (migrations <code>0001</code> → <code>0002</code>), byte-compilation,
+  the Alembic downgrade/upgrade round trip and <code>git diff --check</code>.</li>
+  <li><strong>Live HTTP/MCP end-to-end QA</strong> — a real uvicorn instance on
+  <code>127.0.0.1:8461</code> driven with the MCP SDK Streamable-HTTP client and raw JSON-RPC
+  (37 live checks: 15 surface + 22 tool-level), plus direct SQL reads of the audit rows produced.</li>
+</ul>
+<p>The hosted (Neon) database and all production surfaces were never touched. Test principals were
+provisioned by trusted local code only, and all test data was truncated afterwards.</p>
+
+<h2>2. Review against the Phase 0 documents</h2>
+<table>
+  <tr><th>Document</th><th>Requirement areas reviewed</th><th>Result</th></tr>
+  <tr>
+    <td><code>docs/architecture.md</code></td>
+    <td>Isolated MCP service, seven-tool surface, channel model, persistence design (17 tables),
+    no git/deploy execution by the bridge</td>
+    <td><span class="tag pass">Satisfied</span></td>
+  </tr>
+  <tr>
+    <td><code>docs/security-model.md</code></td>
+    <td>HMAC-SHA-256 credential verification with <code>compare_digest</code> and burn-out on unknown
+    key id, revocation/expiry/disabled checks, role matrix with fail-closed unknown roles, strict
+    channel isolation, audit chain with key versioning and tamper detection, secret-safe errors,
+    separate audit and fingerprint keys</td>
+    <td><span class="tag pass">Satisfied</span></td>
+  </tr>
+  <tr>
+    <td><code>docs/api-contract.md</code></td>
+    <td>Sections 3.4–3.11: tool schemas (<code>additionalProperties: false</code>), claim semantics
+    (§3.5), progress/test-result/review/blocker/approval shapes, the §3.11 tool-by-state matrix,
+    error catalogue codes and the <code>bridge.v1</code> envelope</td>
+    <td><span class="tag pass">Satisfied</span></td>
+  </tr>
+  <tr>
+    <td><code>docs/implementation-roadmap.md</code> (Phase 4 deliverables and exit gates)</td>
+    <td>Tool adapters, lifecycle management, claiming with <code>FOR UPDATE SKIP LOCKED</code>,
+    idempotent replay, capped lists, audit on accepted and denied calls, cross-channel attempt
+    auditing; exit-gate tests for lifecycle and concurrency were missing and are added here</td>
+    <td><span class="tag pass">Satisfied</span> <span class="tag info">gaps closed in this run</span></td>
+  </tr>
+</table>
+
+<h2>3. Verification of the three flagged files</h2>
+<p>All three files were re-read at the final commit; their docstrings were checked against the
+behaviour the live E2E run actually demonstrated. No changes were needed.</p>
+<table>
+  <tr><th>File</th><th>Verified claims</th><th>Evidence</th></tr>
+  <tr>
+    <td><code>src/agent_bridge/services/tasks.py</code></td>
+    <td>Single-transaction domain services; claim uses <code>FOR UPDATE SKIP LOCKED</code> plus an
+    atomic <code>UPDATE … WHERE status='assigned'</code>; docstrings describe live-verified semantics</td>
+    <td>Code read at tasks.py:306–312; the new concurrency tests prove the atomicity</td>
+  </tr>
+  <tr>
+    <td><code>src/agent_bridge/services/handlers.py</code></td>
+    <td>Dispatcher runs schema validation, authorization, isolation and idempotency in one
+    transaction; catalogue errors become MCP tool errors carrying the bridge envelope; denial-path
+    audit is written on an independent connection before the rollback</td>
+    <td>Code read; D1 regression tests (dispatcher-level, with rollback) pass; live cross-channel
+    denial persisted exactly one <code>security.cross_channel_attempt</code> row</td>
+  </tr>
+  <tr>
+    <td><code>src/agent_bridge/mcp_server.py</code></td>
+    <td>Streamable HTTP transport with role-filtered <code>tools/list</code>; <code>isError</code>
+    results carry the envelope; unexpected errors return the generic <code>internal_error</code></td>
+    <td>Code read; verified live over HTTP (raw JSON-RPC and SDK client)</td>
+  </tr>
+</table>
+
+<h2>4. Requirement coverage — implemented and tested</h2>
+<table>
+  <tr><th>Phase 2 requirement</th><th>Test evidence</th></tr>
+  <tr><td>Agent registration surface (M16/M17 provisioning, not HTTP-reachable)</td>
+      <td><code>auth/provisioning.py</code> helpers; used by the suite and the live run</td></tr>
+  <tr><td>Strictly isolated communication channels; cross-agent denial</td>
+      <td>Unit tests (<code>agent_scope_denied</code>, cross-channel <code>task_not_found</code>);
+      live: m17 → m16 task denied <code>404 task_not_found</code>, status cross-read denied
+      <code>403 agent_scope_denied</code></td></tr>
+  <tr><td>Persistent task queue with atomic claiming</td>
+      <td>Priority/oldest ordering tests; new <code>test_concurrent_claims_assign_task_once</code>
+      (two racing sessions, exactly one claim)</td></tr>
+  <tr><td>Task lifecycle management</td>
+      <td>New <code>test_full_task_lifecycle_from_claim_to_merge_approval</code> — claim → progress →
+      test results → code review → admin decision (data layer, the Phase 5 surface) → merge approval,
+      with the exact <code>task_events</code> chain asserted</td></tr>
+  <tr><td>Progress reporting; test-result submission; blocker reporting; review and approval gates</td>
+      <td>Unit + live checks for all five mutating tools, including state guards
+      (<code>invalid_transition</code> for <code>git_merge</code> off the allowed states)</td></tr>
+  <tr><td>Idempotency (per-principal key, request-hash conflict detection, replay)</td>
+      <td>Replay and <code>idempotency_conflict</code> tests; new
+      <code>test_concurrent_same_idempotency_key_commits_exactly_once</code> (exactly-once effect
+      under a same-key race)</td></tr>
+  <tr><td>Created rows return real UUIDs (D2 fix, never <code>"None"</code>)</td>
+      <td>5 dedicated regression tests + live UUID round-trip on all five mutating tools</td></tr>
+  <tr><td>Denial-path audit survives dispatcher rollback (D1 fix)</td>
+      <td>3 dispatcher-level regression tests + live SQL evidence (1 persisted
+      <code>security.cross_channel_attempt</code> denied row)</td></tr>
+  <tr><td>Audit hash chain and tamper detection</td>
+      <td>Chain verify on live rows: intact; tamper test flags exactly the modified row</td></tr>
+</table>
+
+<h2>5. Test evidence (this run, final code)</h2>
+<pre>
+Full suite            pytest -q                         49 passed in 12.33s  (exit 0)
+                      45 prior + 4 new exit-gate tests
+                      (lifecycle, blocked reclaim, 2 × concurrency)
+Byte-compile          compileall src alembic tests      OK
+Migrations            alembic downgrade base →          clean
+                      upgrade head → alembic check      "No new upgrade operations detected."
+Git hygiene           git diff --check                  OK
+Live HTTP/MCP E2E     surface 15/15 · MCP tools 22/22   all PASSED (prior run; no source
+                      (uvicorn + SDK client + raw       file changed after it — this task
+                      JSON-RPC)                         added only tests and docs)
+</pre>
+<p>Live E2E highlights: <code>tools/list</code> returns exactly the seven contract tools; the §3.5
+claim semantics hold end to end (claim → deterministic replay → re-serve with
+<code>claimed=false</code> → <code>waiting_review</code>); every mutating tool returned a real UUID
+at the contract path; <code>invalid_input</code> carried field details; the unrecorded-commit guard
+returned <code>conflict</code> with <code>details.reason="tests_not_recorded_for_commit"</code>; CORS
+refusals, 401 envelopes with <code>WWW-Authenticate: Bearer</code> and wrong-surface 403 all behaved
+as specified.</p>
+
+<h2>6. Recorded deferral (no contract or implementation change)</h2>
+<p><span class="tag defer">Deferred to Phase 3 OAuth</span> — the <code>/mcp</code> 401
+<code>WWW-Authenticate</code> challenge currently sends only <code>Bearer</code>
+(<code>middleware.py</code>), while <code>docs/api-contract.md</code> lines 83–85 also specify the
+<code>resource_metadata="…"</code> and <code>scope="bridge.status.read"</code> challenge parameters.
+The referenced discovery URL does not exist yet; the parameters belong with the
+<code>/.well-known/oauth-protected-resource</code> document and the <code>/oauth/*</code> endpoints.</p>
+<p>Recorded verbatim in <code>docs/implementation-roadmap.md</code> (Phase 3 deliverables,
+"DEFERRED (recorded 2027-01-01, Phase 2 sign-off QA)"). Neither the API contract nor the middleware
+implementation was changed by this record, per the sign-off instructions.</p>
+
+<h2>7. Documentation updates</h2>
+<table>
+  <tr><th>File</th><th>Change</th></tr>
+  <tr><td><code>agent-bridge/README.md</code></td>
+      <td>Status line → "Phase 2 signed off 2027-01-01 — agent communication complete and verified;
+      not deployable yet". New "Phase 2 sign-off" section with the evidence above.
+      "Where to go next" refreshed (it still claimed tool execution was outstanding) and now names
+      the recorded deferral.</td></tr>
+  <tr><td><code>agent-bridge/docs/implementation-roadmap.md</code></td>
+      <td>Phase 3 deliverables: the DEFERRED note for the 401 challenge parameters (see §6).</td></tr>
+  <tr><td><code>agent-bridge/tests/test_phase2_tools.py</code></td>
+      <td>Four new exit-gate tests (see §4 and §5); imports extended
+      (<code>threading</code>, <code>Review</code>). No existing test was modified, weakened or
+      skipped.</td></tr>
+</table>
+<p>Untouched by this sign-off: the SENTINEL backend, frontend, root compose, and all M16/M17 work.
+The only pre-existing dirty state in the repository remains
+<code>backend/pyproject.toml</code> (uncommitted, from an earlier, unrelated fix) and the untracked
+<code>agent-bridge/</code> and <code>reports/</code> trees.</p>
+
+<h2>8. Phase 3 readiness report</h2>
+<h3>Ready to build on</h3>
+<ul>
+  <li>OAuth access-token validation already exists (<code>auth/principals.py</code>: issuer,
+  audience, scope, expiry, role binding) — the coordinator path of the OAuth flow verifies against
+  the bridge database, not a third party.</li>
+  <li>Configuration: <code>BRIDGE_OAUTH_*</code> and <code>BRIDGE_RATE_LIMIT_PER_MINUTE</code>
+  fields exist with fail-closed production validation (<code>config.py</code>).</li>
+  <li>The admin surface is routed, authenticated and wrong-surface-guarded
+  (<code>403 forbidden</code> verified live for an agent token on <code>/admin/v1</code>).</li>
+  <li>Audit chain with <code>key_version</code>, live tamper detection, and versioned verification
+  keys are done; error and request-id plumbing are end to end.</li>
+  <li>Phase 2 tables already hold the fields the admin endpoints will manage
+  (<code>Approval.decided_by</code>, approver ≠ requester constraint, review/blocker state that
+  claim and progress already respect).</li>
+  <li>D1/D2 fixes are in place with dispatcher-level regression tests.</li>
+</ul>
+<h3>Phase 3 must add (suggested sequence)</h3>
+<ol>
+  <li>Migration <code>0003</code> — OAuth tables: authorization codes, refresh tokens and families,
+  pairing codes (additive, downgrade-able).</li>
+  <li><code>/.well-known/oauth-protected-resource</code> and
+  <code>/.well-known/oauth-authorization-server</code> discovery — shipping together with the
+  deferred <code>resource_metadata</code>/<code>scope</code> challenge parameters on the
+  <code>/mcp</code> 401.</li>
+  <li><code>/oauth/authorize</code> (consent + pairing code + PKCE S256, exact redirect allowlist),
+  <code>/oauth/token</code>, <code>/oauth/revoke</code>; <code>POST /oauth/register</code> disabled;
+  refresh-token family revocation on reuse.</li>
+  <li><code>/admin/v1</code> endpoints (tasks, reviews, blockers, approvals, credentials, audit
+  read; human credentials unmanageable over HTTP).</li>
+  <li><code>bridge-admin</code> bootstrap/pair/verify CLI.</li>
+  <li>In-process per-credential rate limiter (429 + <code>Retry-After</code>).</li>
+  <li>Audit and fingerprint key-rotation rings.</li>
+</ol>
+<h3>Blockers outside the repository</h3>
+<ul>
+  <li>Public edge or tunnel with DNS for the Phase 1 connectivity gate (OAuth callback reachability
+  for the ChatGPT connector).</li>
+  <li>Operator decisions on the roadmap's open questions (tunnel provider, public base URL).</li>
+  <li>No blockers inside the code or migrations.</li>
+</ul>
+
+<h2>9. Assumptions and boundaries of this sign-off</h2>
+<ul>
+  <li>Assumed: the Phase 2 acceptance environment is the scratch local PostgreSQL
+  (<code>sentinel_bridge_test</code>) with test-only principals, matching the standing QA approach;
+  the hosted Neon database was never read or written by this work.</li>
+  <li>The live E2E results are carried forward unchanged: after that run, this sign-off added only
+  tests and documentation, and the full 49-test suite, compileall, Alembic round trip and
+  <code>git diff --check</code> were executed afterwards on exactly that final state.</li>
+  <li>Open item for the operator: the one deferral in §6, plus the Phase 3 external blockers in §8.
+  No Phase 2 requirement is open.</li>
+</ul>
+
+<footer>
+  SENTINEL Agent Communication Bridge · Phase 2 sign-off report · Generated 2027-01-01 from the
+  recorded QA runs of this session · Repository: <code>BinaryLoops/sentinal</code>,
+  branch <code>feature/agent-bridge</code> at <code>da7d922</code>
+</footer>
+
+</div>
+</body>
+</html>

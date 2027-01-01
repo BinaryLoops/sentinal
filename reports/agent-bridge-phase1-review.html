@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SENTINEL Agent Bridge — Phase 1 Independent Review</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  * { box-sizing: border-box; }
+  html { font-size: 10.5pt; }
+  body {
+    margin: 0; color: #14161a; background: #ffffff;
+    font-family: Inter, "Segoe UI", Helvetica, Arial, sans-serif;
+    line-height: 1.45;
+  }
+  .page { max-width: 190mm; margin: 0 auto; padding: 0; }
+  header { border-bottom: 2px solid #14161a; padding-bottom: 10px; margin-bottom: 18px; }
+  .kicker { font-size: 8pt; letter-spacing: .12em; text-transform: uppercase; color: #5a5f6a; margin: 0 0 4px; }
+  h1 { font-size: 20pt; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .meta { font-size: 8.5pt; color: #5a5f6a; margin: 0; }
+  h2 { font-size: 12.5pt; margin: 22px 0 6px; padding-top: 8px; border-top: 1px solid #c9ccd2; page-break-after: avoid; }
+  h3 { font-size: 10.5pt; margin: 14px 0 4px; page-break-after: avoid; }
+  p { margin: 0 0 7px; }
+  ul, ol { margin: 0 0 8px; padding-left: 18px; }
+  li { margin: 0 0 3px; }
+  code { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 8.6pt; background: #f1f2f4; padding: 0 2px; border-radius: 2px; }
+  pre { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 8.4pt; background: #f6f7f9; border: 1px solid #dfe1e6; border-radius: 4px; padding: 8px 10px; white-space: pre-wrap; margin: 6px 0 10px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: 9pt; }
+  th, td { text-align: left; vertical-align: top; padding: 5px 7px; border-bottom: 1px solid #dfe1e6; }
+  th { background: #f3f4f6; font-weight: 600; }
+  .tag { display: inline-block; font-size: 7.5pt; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+  .pass { background: #e6f4ea; color: #17663a; }
+  .gap { background: #fdf1dc; color: #7a4b00; }
+  .fix { background: #e8eefc; color: #1f3f8f; }
+  .summary { background: #f7f8fa; border-left: 3px solid #14161a; padding: 9px 12px; margin: 10px 0 14px; }
+  .summary p:last-child { margin-bottom: 0; }
+  section { page-break-before: always; }
+  section.first { page-break-before: auto; }
+  footer { margin-top: 22px; padding-top: 8px; border-top: 1px solid #c9ccd2; font-size: 8pt; color: #6a6f7a; }
+  @media print { a { color: inherit; text-decoration: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <p class="kicker">SENTINEL — Independent Review</p>
+  <h1>Agent Bridge Phase 1 review</h1>
+  <p class="meta">Branch <code>feature/agent-bridge</code> · base commit <code>da7d922</code> · review only, no features, no Phase 2, no commit or push</p>
+</header>
+
+<div class="summary">
+  <p><strong>Outcome:</strong> two unnecessary suppressions were removed, two kept or fixed, and <code>agent-bridge/README.md</code> now states what is actually implemented. All checks passed on the final code. No functional bug was found in the reviewed code; several documented features are not implemented yet and are listed under Open items.</p>
+</div>
+
+<section class="first">
+<h2>1. Files changed</h2>
+<table>
+  <tr><th>File</th><th>Change</th></tr>
+  <tr><td><code>agent-bridge/alembic/env.py</code></td><td>Removed <code># noqa: F401</code> on the <code>models</code> import. The module is now used as <code>models.Base.metadata</code>, and the separate <code>Base</code> import was dropped.</td></tr>
+  <tr><td><code>agent-bridge/tests/conftest.py:32</code></td><td>Replaced <code>Settings(**defaults)  # type: ignore[arg-type]</code> with <code>Settings.model_validate(defaults)</code>; no ignore remains.</td></tr>
+  <tr><td><code>agent-bridge/src/agent_bridge/health.py:31</code></td><td>Kept <code># noqa: BLE001</code>: the catch-all on the readiness database probe is deliberate, so any driver failure returns a generic <code>503</code> without leaking details. Narrowing it could turn a readiness failure into an unhandled <code>500</code>.</td></tr>
+  <tr><td><code>agent-bridge/README.md</code></td><td>Replaced the stale “Phase 0 — design only, nothing runs yet” status with the current implementation state, updated the layout to the real file tree, and corrected dependency and repository facts.</td></tr>
+  <tr><td><code>agent-bridge/PLAN.md</code></td><td>Added as the working plan and result log for this review (not part of the design documents).</td></tr>
+</table>
+<p>No SENTINEL backend or frontend code was modified, and M16/M17 files were not touched. Nothing was committed or pushed. Git status remains <code>M backend/pyproject.toml</code> (an earlier, unrelated dependency fix) and untracked <code>agent-bridge/</code>.</p>
+</section>
+
+<section>
+<h2>2. Suppression audit</h2>
+<table>
+  <tr><th>Location</th><th>Rule</th><th>Decision</th></tr>
+  <tr><td><code>alembic/env.py:11</code></td><td><code>noqa: F401</code></td><td><span class="tag fix">Removed</span> The import is needed to register tables, but it can be referenced directly through <code>models.Base.metadata</code>.</td></tr>
+  <tr><td><code>tests/conftest.py:32</code></td><td><code>type: ignore[arg-type]</code></td><td><span class="tag fix">Removed</span> <code>Settings.model_validate(defaults)</code> is typed and validates the same mapping.</td></tr>
+  <tr><td><code>src/agent_bridge/health.py:31</code></td><td><code>noqa: BLE001</code></td><td><span class="tag pass">Kept</span> Intentional broad catch for the readiness probe; the exception type is logged, never returned.</td></tr>
+</table>
+<p>A final search over <code>src</code>, <code>alembic</code> and <code>tests</code> found only the kept <code>health.py</code> suppression.</p>
+</section>
+
+<section>
+<h2>3. UUIDv7 review</h2>
+<table>
+  <tr><th>Requirement</th><th>Finding</th></tr>
+  <tr><td>Version bits always 7</td><td><span class="tag pass">Pass</span> <code>db/base.py</code> packs the version nibble after a correctly sized 12-bit <code>rand_a</code> field; this was the earlier overflow bug.</td></tr>
+  <tr><td>RFC 9562 variant bits</td><td><span class="tag pass">Pass</span> Variant set to <code>0b10</code> in bits 62–63.</td></tr>
+  <tr><td>Unix milliseconds timestamp</td><td><span class="tag pass">Pass</span> 48-bit millisecond timestamp in the high bits.</td></tr>
+  <tr><td>Time ordered</td><td><span class="tag pass">Pass</span> Lexicographic order follows the millisecond timestamp; <code>tests/test_db_base.py</code> asserts the embedded time falls between before/after wall-clock samples.</td></tr>
+</table>
+<p><code>tests/test_db_base.py</code> contains three tests: version nibble, variant bits and timestamp ordering.</p>
+</section>
+
+<section>
+<h2>4. Verification of implementation areas</h2>
+<table>
+  <tr><th>Area</th><th>Finding</th></tr>
+  <tr><td>Authentication</td><td><code>auth/principals.py</code> resolves bearer credentials by <code>key_id</code> lookup and OAuth access tokens against the bridge DB; auth failures are generic to clients and audited with a reason.</td></tr>
+  <tr><td>Credential verification</td><td><code>auth/tokens.py</code> hashes credentials with HMAC-SHA-256 using the configured pepper and compares in constant time. Provisioning (<code>auth/provisioning.py</code>) is local code only, not reachable over HTTP.</td></tr>
+  <tr><td>Channel isolation</td><td><code>auth/policy.py</code> binds agents to a fixed channel; <code>channel_clause</code> restricts agents to their own channel, lets the coordinator see both, and matches nothing for unknown roles. An agent naming the other agent in <code>get_agent_status</code> gets <code>agent_scope_denied</code> before dispatch.</td></tr>
+  <tr><td>Role authorization</td><td>Role/surface matrix in <code>policy.py</code> matches the Phase 0 contract: MCP surface for agents and coordinator; admin surface for admin and approver; credential-type map per role.</td></tr>
+  <tr><td>Health endpoints</td><td><code>health.py</code> implements <code>GET /health</code> and <code>GET /health/ready</code>; readiness checks database reachability and compares <code>alembic_version</code> with <code>EXPECTED_SCHEMA_REVISION</code>.</td></tr>
+  <tr><td>Database connection handling</td><td><code>db/session.py</code> creates the engine with pre-ping, bounded pool and 5 s connect timeout. No statement timeout is configured (see open items).</td></tr>
+  <tr><td>MCP transport</td><td><code>mcp_server.py</code> defines Streamable HTTP sessions and role-filtered <code>tools/list</code>. Authorized <code>tools/call</code> returns a tool error with code <code>not_implemented</code> (from code reading; not runtime-tested).</td></tr>
+</table>
+</section>
+
+<section>
+<h2>5. Comparison with the five Phase 0 documents</h2>
+<p><strong>Implemented and matching the design (by code reading):</strong> configuration validation for the documented <code>BRIDGE_*</code> variables, the bridge-owned schema for all 17 tables, the initial Alembic revision, health response shape, error envelope, role/surface policy, audit hash chain with key versioning and advisory lock, structured log redaction, and MCP tool schemas and role matrix.</p>
+<h3>Documented but not implemented yet (code reading only; not runtime-verified)</h3>
+<ul>
+  <li>Tool execution: <code>tools/call</code> answers <code>not_implemented</code>.</li>
+  <li>OAuth 2.1 routes <code>/oauth/*</code> and <code>/.well-known/*</code>, pairing-code consent, refresh-token rotation and family revocation.</li>
+  <li>Human control plane <code>/admin/v1</code>: routes currently answer <code>404 not_found</code>.</li>
+  <li>Per-credential rate limiting (<code>429</code> with <code>Retry-After</code>).</li>
+  <li>Restricted application database role with <code>INSERT</code>/<code>SELECT</code>-only grants on <code>audit_log</code>.</li>
+  <li>Database statement timeout of 5 s stated in <code>docs/api-contract.md:1124</code>; <code>db/session.py</code> sets only <code>connect_timeout=5</code>.</li>
+</ul>
+<h3>Documentation inconsistencies</h3>
+<ul>
+  <li>Error code <code>not_implemented</code> exists in <code>errors.py</code> but is not listed in <code>docs/api-contract.md</code>.</li>
+  <li>Generated request ids are <code>req-</code> plus 20 hex characters (<code>middleware.py:45-46</code>); contract examples show ULID-style <code>req-01J...</code> (<code>docs/api-contract.md:215</code>). The accepted pattern allows both.</li>
+  <li>The roadmap’s Phase 1 connectivity gate (OAuth flow and live connector test) is not complete, while parts of later phases (schema, auth, audit, MCP discovery) exist.</li>
+</ul>
+<h3>Tests and migrations</h3>
+<ul>
+  <li>Only two test modules exist (<code>tests/test_db_base.py</code>, <code>tests/test_health.py</code>, 5 tests). Auth, authorization, audit chain, middleware limits, channel isolation and MCP transport have no tests.</li>
+  <li>The initial migration creates the 17 tables in the persistence design and downgrades cleanly; <code>alembic check</code> reported no drift from the models.</li>
+</ul>
+</section>
+
+<section>
+<h2>6. Check results on the final code</h2>
+<pre>compileall src alembic tests: OK
+
+$ /tmp/ab-venv/bin/python -m pytest -q
+.....                                                                    [100%]
+5 passed in 1.71s
+pytest exit=0
+
+$ alembic downgrade base &amp;&amp; alembic upgrade head &amp;&amp; alembic check
+INFO  [alembic.runtime.migration] Running downgrade 0001_bridge_initial -&gt; , initial bridge schema
+INFO  [alembic.runtime.migration] Running upgrade  -&gt; 0001_bridge_initial, initial bridge schema
+No new upgrade operations detected.
+alembic exit=0</pre>
+<p>The Alembic run used the scratch database <code>sentinel_bridge_test</code> on local PostgreSQL (<code>BRIDGE_TEST_DATABASE_URL</code>, default DSN in <code>tests/conftest.py</code>). No linter or type checker (ruff, mypy) is installed in the bridge virtualenv or configured in the repository, so none was run.</p>
+<h3>Open items</h3>
+<ul>
+  <li>Code-reading gaps listed in section 5 (tool execution, OAuth server, admin control plane, rate limiting, DB role/grants, 5 s statement timeout) are not runtime-verified.</li>
+  <li>Documentation inconsistencies remain: <code>not_implemented</code> missing from the API contract, request-id format example, Phase 1 gate status.</li>
+  <li>Test coverage is limited to UUIDv7 and health; the rest of the implementation is untested.</li>
+  <li>Backend and frontend suites were not rerun in this pass; no backend or frontend file was changed.</li>
+</ul>
+<footer>SENTINEL Agent Communication Bridge · Phase 1 independent review · review only, no code features added</footer>
+</section>
+
+</div>
+</body>
+</html>

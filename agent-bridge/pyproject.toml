@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling==1.28.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sentinel-agent-bridge"
+version = "0.1.0"
+description = "SENTINEL Agent Communication Bridge: an isolated MCP server that coordinates M16 and M17"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "alembic==1.20.1",
+    "anyio==4.17.0",
+    "fastapi==0.170.9",
+    "mcp==2.4.1",
+    "psycopg[binary]==3.3.11",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "sqlalchemy==2.1.10",
+    "starlette==1.11.2",
+    "uvicorn==0.58.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx==0.29.0",
+    "pytest==9.2.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agent_bridge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
