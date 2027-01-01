@@ -140,13 +140,15 @@ def reachable_resources(
 def node_disjoint_path_count(
     graph: TwinGraph, source: str, targets: Iterable[str]
 ) -> int:
-    """Maximum number of internally node-disjoint paths from source to the target set."""
+    """Maximum number of node-disjoint paths from source to the target set, each ending at a distinct target."""
     if source not in graph.nodes:
         return 0
     targets_set = {t for t in targets if t in graph.nodes and t != source}
     if not targets_set:
         return 0
-    # Vertex splitting: in-node -> out-node with capacity 1 for transit nodes.
+    # Vertex splitting: in-node -> out-node with capacity 1 for every non-source
+    # node, targets included; each target's out-node also reaches the sink with
+    # capacity 1, so one path ends at each target at most.
     capacity: dict[tuple[str, str], int] = {}
     adjacency: dict[str, set[str]] = {}
 

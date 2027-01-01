@@ -645,5 +645,15 @@ P3 reliability core services and API — completed:
 - `backend/tests/test_reliability_api.py` (17 tests)
 - `docs/ENGINEERING_STATUS.md` updated with P3 status and check results
 
-Not started: P4–P9 tasks — DR plans, drills, backups, recovery, experiments, AI insights
-integration, scheduler and frontend pages.
+- P4 (partial, in progress): `backend/app/services/dr_service.py` — DR plans (CRUD,
+  submit, approve, retire, versions, readiness) and drills (list, create, get, start,
+  complete, cancel); `backend/app/services/recovery_service.py` — recovery plans (CRUD,
+  approve, retire, step-DAG validation) and recovery executions (create, list, get,
+  start, approve, step start/complete, pause, resume, complete, abort); P4 schemas in
+  `backend/app/schemas/reliability.py`; 32 P4 routes and `route_policy.py` entries in
+  `backend/app/api/v1/reliability.py`; `backend/tests/test_reliability_p4_api.py`
+  (6 tests passed in 13.22s). P4 experiments are not implemented; several P4 mutations
+  accept but do not yet persist Idempotency-Key replay state.
+
+Not started: P4 experiments; P5–P9 tasks — backups, restores, scheduler, experiments,
+AI insights integration and frontend pages.

@@ -344,3 +344,346 @@ class EvidenceItem(BaseModel):
     actor: str | None
     occurred_at: datetime
     provenance: dict[str, Any]
+
+
+# --- P4: DR plans, drills, recovery plans and executions -------------------
+
+from app.models.enums import (  # noqa: E402
+    DRPlanStatus,
+    DrillStatus,
+    DrillType,
+    RecoveryExecutionMode,
+    RecoveryExecutionStatus,
+    RecoveryPlanStatus,
+    RecoveryStepOutcome,
+    RecoveryStepStatus,
+    RecoveryStepType,
+)
+
+
+class DRPlanServiceRead(BaseModel):
+    service_id: uuid.UUID
+    name: str = ""
+    tier: str | None = None
+    role_in_plan: str = ""
+
+
+class DRPlanGap(BaseModel):
+    finding_type: str
+    severity: str
+    service_id: uuid.UUID | None = None
+    message: str
+
+
+class DRPlanReadiness(BaseModel):
+    level: str
+    gaps: list[DRPlanGap] = Field(default_factory=list)
+
+
+class DRPlanCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=4000)
+    recovery_pattern: RecoveryPattern
+    primary_site: str = Field(min_length=1, max_length=160)
+    recovery_site: str = Field(min_length=1, max_length=160)
+    rto_minutes: int = Field(ge=1)
+    rpo_minutes: int = Field(ge=0)
+    activation_criteria: str = Field(default="", max_length=4000)
+    runbook_summary: str = Field(default="", max_length=4000)
+    external_dependencies: list[dict[str, Any]] = Field(default_factory=list, max_length=50)
+    owner: str = Field(default="", max_length=120)
+    service_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+    drill_cadence_days: int = Field(default=90, ge=1, le=365)
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class DRPlanUpdate(DRPlanCreate):
+    expected_version: int = Field(ge=1)
+
+
+class DRPlanApprove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    change_summary: str = Field(default="", max_length=500)
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class DRPlanRead(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: str
+    status: DRPlanStatus
+    recovery_pattern: RecoveryPattern
+    primary_site: str
+    recovery_site: str
+    rto_minutes: int
+    rpo_minutes: int
+    activation_criteria: str
+    runbook_summary: str
+    external_dependencies: list[Any]
+    owner: str
+    version: int
+    drill_cadence_days: int
+    approved_version_id: uuid.UUID | None
+    author_id: uuid.UUID | None
+    approved_by: uuid.UUID | None
+    approved_at: datetime | None
+    review_due_at: datetime | None
+    last_drill_at: datetime | None
+    retired_at: datetime | None
+    services: list[DRPlanServiceRead] = Field(default_factory=list)
+    readiness: DRPlanReadiness | None = None
+    latest_drills: list[dict[str, Any]] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class DRPlanVersionRead(BaseModel):
+    id: uuid.UUID
+    dr_plan_id: uuid.UUID
+    version: int
+    snapshot: dict[str, Any]
+    change_summary: str
+    submitted_by: uuid.UUID | None
+    approved_by: uuid.UUID | None
+    approved_at: datetime
+    created_at: datetime
+
+
+class DrillCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    drill_type: DrillType
+    title: str = Field(min_length=1, max_length=200)
+    dr_plan_id: uuid.UUID | None = None
+    service_id: uuid.UUID | None = None
+    scheduled_for: datetime | None = None
+    scenario: dict[str, Any] | None = None
+    restore_validation_id: uuid.UUID | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class DrillComplete(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: DrillStatus
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    consistent_point_at: datetime | None = None
+    failure_declared_at: datetime | None = None
+    observations: str | None = Field(default=None, max_length=2000)
+    evidence: dict[str, Any] | None = None
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class DrillCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str | None = Field(default=None, max_length=300)
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class DrillRead(BaseModel):
+    id: uuid.UUID
+    dr_plan_id: uuid.UUID | None
+    dr_plan_version_id: uuid.UUID | None
+    service_id: uuid.UUID | None
+    drill_type: DrillType
+    title: str
+    status: DrillStatus
+    simulated: bool
+    scenario: dict[str, Any]
+    scheduled_for: datetime | None
+    started_at: datetime | None
+    completed_at: datetime | None
+    rto_target_minutes: int | None
+    rpo_target_minutes: int | None
+    rto_achieved_minutes: float | None
+    rpo_achieved_minutes: float | None
+    objective_met: bool | None
+    measured_by: str
+    outcome_reason: str
+    observations: str
+    evidence: dict[str, Any]
+    performed_by: uuid.UUID | None
+    counts_toward_readiness: bool = False
+    created_at: datetime
+    updated_at: datetime
+
+
+class RecoveryStepInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    step_order: int = Field(ge=1)
+    name: str = Field(min_length=1, max_length=160)
+    description: str = Field(default="", max_length=4000)
+    step_type: RecoveryStepType
+    depends_on: list[int] = Field(default_factory=list)
+    expected_duration_minutes: int = Field(ge=0)
+    is_optional: bool = False
+    is_automated: bool = False
+    assignee_role: str = Field(default="", max_length=64)
+    required_permission: str = Field(default="", max_length=64)
+    validation_criteria: str = Field(default="", max_length=2000)
+    linked_remediation_action_id: uuid.UUID | None = None
+    linked_command_template_id: uuid.UUID | None = None
+    captures_data_point: bool = False
+
+
+class RecoveryPlanCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=4000)
+    dr_plan_id: uuid.UUID | None = None
+    service_id: uuid.UUID | None = None
+    estimated_rpo_minutes: int = Field(ge=0)
+    activation_conditions: str = Field(default="", max_length=4000)
+    steps: list[RecoveryStepInput] = Field(min_length=1, max_length=200)
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class RecoveryPlanUpdate(RecoveryPlanCreate):
+    expected_version: int = Field(ge=1)
+
+
+class RecoveryStepRead(BaseModel):
+    id: uuid.UUID
+    recovery_plan_id: uuid.UUID
+    step_order: int
+    name: str
+    description: str
+    step_type: RecoveryStepType
+    depends_on: list[str]
+    expected_duration_minutes: int
+    is_optional: bool
+    is_automated: bool
+    assignee_role: str
+    required_permission: str
+    validation_criteria: str
+    linked_remediation_action_id: uuid.UUID | None
+    linked_command_template_id: uuid.UUID | None
+    captures_data_point: bool
+
+
+class RecoveryPlanRead(BaseModel):
+    id: uuid.UUID
+    dr_plan_id: uuid.UUID | None
+    service_id: uuid.UUID | None
+    name: str
+    description: str
+    status: RecoveryPlanStatus
+    version: int
+    estimated_rto_minutes: int
+    estimated_rpo_minutes: int
+    activation_conditions: str
+    author_id: uuid.UUID | None
+    approved_by: uuid.UUID | None
+    approved_at: datetime | None
+    steps: list[RecoveryStepRead] = Field(default_factory=list)
+    critical_path: list[int] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class RecoveryPlanApprove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class RecoveryExecutionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    recovery_plan_id: uuid.UUID
+    mode: RecoveryExecutionMode = RecoveryExecutionMode.guided_manual
+    incident_id: uuid.UUID | None = None
+    drill_id: uuid.UUID | None = None
+    failure_declared_at: datetime | None = None
+    notes: str = Field(default="", max_length=2000)
+    start: bool = True
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class StepComplete(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: RecoveryStepOutcome
+    notes: str = Field(min_length=1, max_length=2000)
+    evidence: dict[str, Any] | None = None
+    consistent_point_at: datetime | None = None
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class RecoveryExecutionComplete(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    consistent_point_at: datetime | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class RecoveryExecutionAbort(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=300)
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class RecoveryExecutionAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class RecoveryStepExecutionRead(BaseModel):
+    id: uuid.UUID
+    execution_id: uuid.UUID
+    step_id: uuid.UUID | None
+    step_order: int
+    step_name: str
+    step_type: RecoveryStepType
+    depends_on: list[str]
+    is_optional: bool
+    status: RecoveryStepStatus
+    outcome: RecoveryStepOutcome | None
+    started_at: datetime | None
+    completed_at: datetime | None
+    completed_by: uuid.UUID | None
+    attempts: int
+    notes: str
+    evidence: dict[str, Any]
+
+
+class RecoveryExecutionRead(BaseModel):
+    id: uuid.UUID
+    recovery_plan_id: uuid.UUID
+    plan_version: int
+    plan_snapshot: dict[str, Any]
+    drill_id: uuid.UUID | None
+    incident_id: uuid.UUID | None
+    mode: RecoveryExecutionMode
+    status: RecoveryExecutionStatus
+    started_by: uuid.UUID | None
+    approved_by: uuid.UUID | None
+    approved_at: datetime | None
+    failure_declared_at: datetime | None
+    started_at: datetime | None
+    completed_at: datetime | None
+    paused_at: datetime | None
+    paused_reason: str
+    abort_reason: str
+    current_step_id: uuid.UUID | None
+    rto_target_minutes: int | None
+    rpo_target_minutes: int | None
+    rto_achieved_minutes: float | None
+    rpo_achieved_minutes: float | None
+    objective_met: bool | None
+    notes: str
+    steps: list[RecoveryStepExecutionRead] = Field(default_factory=list)
+    rollup: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+    updated_at: datetime

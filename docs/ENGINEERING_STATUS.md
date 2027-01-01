@@ -161,7 +161,17 @@ on the current code; anything else is marked as not verified.
   in 541.73s (0:09:01), exit 0; `py_compile` on the changed modules, `app.main` import
   (33 reliability operations across 27 paths), `alembic heads` single head
   `b8e4f2a6c1d3` and `git diff --check` clean.
-- Implementation status: P0, P1, P2 and P3 are complete; P4–P9 remain open. The M16 tables
+- Implementation status: P0, P1, P2 and P3 are complete; P4 is partial and P5–P9 remain open.
+  P4 delivered so far: `backend/app/services/dr_service.py` (DR plans, versions, readiness,
+  drills), `backend/app/services/recovery_service.py` (recovery plans, DAG validation,
+  executions, step transitions), P4 schemas in `backend/app/schemas/reliability.py`,
+  32 P4 routes and route-policy entries in `backend/app/api/v1/reliability.py`
+  (`reliability.py` now exposes 65 operations across 54 paths),
+  `backend/tests/test_reliability_p4_api.py` (6 tests passed in 13.22s). P4 experiments
+  are not implemented; per-idempotency replay storage for several P4 mutations is not
+  implemented. The P3 route-coverage test in `tests/test_reliability_api.py` still pins
+  the route set at 33 and therefore fails against the 65 registered reliability routes.
+  The M16 tables
   exist in the database after migration, the P3 reliability API routes are registered,
   and no M16 frontend page is available yet.
 
