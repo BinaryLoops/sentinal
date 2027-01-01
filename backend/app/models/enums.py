@@ -692,3 +692,335 @@ class ActionItemPriority(str, Enum):
     medium = "medium"
     high = "high"
     critical = "critical"
+
+
+class RecoveryPattern(str, Enum):
+    backup_restore = "backup_restore"
+    pilot_light = "pilot_light"
+    warm_standby = "warm_standby"
+    hot_standby = "hot_standby"
+    active_active = "active_active"
+
+
+class ReliabilityFindingCategory(str, Enum):
+    availability = "availability"
+    dependency = "dependency"
+    backup = "backup"
+    recovery = "recovery"
+    dr = "dr"
+    observability = "observability"
+    runtime_resilience = "runtime_resilience"
+
+
+class ReliabilityFindingType(str, Enum):
+    single_point_of_failure = "single_point_of_failure"
+    unreplicated_data_store = "unreplicated_data_store"
+    shared_dependency = "shared_dependency"
+    failure_domain_concentration = "failure_domain_concentration"
+    dependency_cycle = "dependency_cycle"
+    evidence_gap = "evidence_gap"
+    unmonitored_service = "unmonitored_service"
+    backup_coverage_gap = "backup_coverage_gap"
+    backup_failed = "backup_failed"
+    backup_missed = "backup_missed"
+    backup_verification_failed = "backup_verification_failed"
+    verification_overdue = "verification_overdue"
+    rpo_exceeded = "rpo_exceeded"
+    dr_plan_missing = "dr_plan_missing"
+    dr_plan_review_overdue = "dr_plan_review_overdue"
+    dr_plan_rto_rpo_mismatch = "dr_plan_rto_rpo_mismatch"
+    drill_overdue = "drill_overdue"
+    drill_failed = "drill_failed"
+    drill_objective_missed = "drill_objective_missed"
+    restore_validation_missing = "restore_validation_missing"
+    restore_validation_failed = "restore_validation_failed"
+    recovery_step_failed = "recovery_step_failed"
+    rpo_exceeds_rto = "rpo_exceeds_rto"
+    resilience_control_gap = "resilience_control_gap"
+    resilience_control_unknown = "resilience_control_unknown"
+    resilience_experiment_failed = "resilience_experiment_failed"
+    resilience_experiment_aborted = "resilience_experiment_aborted"
+    rto_rpo_unmeasured = "rto_rpo_unmeasured"
+    rto_rpo_objective_missed = "rto_rpo_objective_missed"
+    recurring_recovery_failure = "recurring_recovery_failure"
+
+
+class ReliabilityFindingSeverity(str, Enum):
+    critical = "critical"
+    high = "high"
+    medium = "medium"
+    low = "low"
+    info = "info"
+
+
+class ReliabilityFindingStatus(str, Enum):
+    open = "open"
+    acknowledged = "acknowledged"
+    resolved = "resolved"
+    risk_accepted = "risk_accepted"
+
+
+class ReliabilityFindingTargetType(str, Enum):
+    service = "service"
+    resource = "resource"
+    dependency = "dependency"
+    failure_domain = "failure_domain"
+    backup_policy = "backup_policy"
+    backup_run = "backup_run"
+    dr_plan = "dr_plan"
+    recovery_plan = "recovery_plan"
+    recovery_execution = "recovery_execution"
+    resilience_experiment = "resilience_experiment"
+    organization = "organization"
+
+
+class ReliabilityFindingSourceType(str, Enum):
+    analysis = "analysis"
+    backup = "backup"
+    drill = "drill"
+    recovery = "recovery"
+    scheduler = "scheduler"
+    manual = "manual"
+    experiment = "experiment"
+    control = "control"
+    objective = "objective"
+
+
+class ReliabilityAnalysisType(str, Enum):
+    dependency_graph = "dependency_graph"
+    spof = "spof"
+    blast_radius = "blast_radius"
+    cascade = "cascade"
+    failure_domain = "failure_domain"
+    posture = "posture"
+    score = "score"
+
+
+class ReliabilityAnalysisStatus(str, Enum):
+    queued = "queued"
+    running = "running"
+    completed = "completed"
+    failed = "failed"
+
+
+class ResilienceGrade(str, Enum):
+    a = "a"
+    b = "b"
+    c = "c"
+    d = "d"
+    f = "f"
+
+
+class ResilienceConfidence(str, Enum):
+    normal = "normal"
+    low = "low"
+
+
+class DRPlanStatus(str, Enum):
+    draft = "draft"
+    in_review = "in_review"
+    approved = "approved"
+    retired = "retired"
+
+
+class DrillType(str, Enum):
+    tabletop = "tabletop"
+    failover_simulation = "failover_simulation"
+    restore_verification = "restore_verification"
+    backup_verification = "backup_verification"
+
+
+class DrillStatus(str, Enum):
+    scheduled = "scheduled"
+    in_progress = "in_progress"
+    passed = "passed"
+    failed = "failed"
+    inconclusive = "inconclusive"
+    cancelled = "cancelled"
+
+
+class BackupTargetType(str, Enum):
+    database = "database"
+    storage = "storage"
+    vm = "vm"
+    config = "config"
+    secret_store = "secret_store"
+    service_state = "service_state"
+    other = "other"
+
+
+class BackupType(str, Enum):
+    full = "full"
+    incremental = "incremental"
+    differential = "differential"
+
+
+class BackupPolicyStatus(str, Enum):
+    active = "active"
+    paused = "paused"
+    retired = "retired"
+
+
+class BackupRunStatus(str, Enum):
+    scheduled = "scheduled"
+    running = "running"
+    succeeded = "succeeded"
+    failed = "failed"
+    missed = "missed"
+    expired = "expired"
+    cancelled = "cancelled"
+
+
+class BackupRunTrigger(str, Enum):
+    schedule = "schedule"
+    manual = "manual"
+    connector_sync = "connector_sync"
+
+
+class BackupVerificationState(str, Enum):
+    not_required = "not_required"
+    pending = "pending"
+    passed = "passed"
+    failed = "failed"
+    inconclusive = "inconclusive"
+
+
+class BackupVerificationType(str, Enum):
+    checksum = "checksum"
+    encryption_attestation = "encryption_attestation"
+    metadata_check = "metadata_check"
+    restore_sample = "restore_sample"
+
+
+class BackupVerificationMethod(str, Enum):
+    manual_attestation = "manual_attestation"
+    connector_check = "connector_check"
+    restore_test = "restore_test"
+
+
+class BackupVerificationVerdict(str, Enum):
+    passed = "passed"
+    failed = "failed"
+    inconclusive = "inconclusive"
+
+
+class RestoreValidationStatus(str, Enum):
+    queued = "queued"
+    running = "running"
+    passed = "passed"
+    failed = "failed"
+    inconclusive = "inconclusive"
+    aborted = "aborted"
+
+
+class RecoveryPlanStatus(str, Enum):
+    draft = "draft"
+    approved = "approved"
+    retired = "retired"
+
+
+class RecoveryStepType(str, Enum):
+    manual_action = "manual_action"
+    verification = "verification"
+    communication = "communication"
+    approval_gate = "approval_gate"
+    wait_condition = "wait_condition"
+    remediation_reference = "remediation_reference"
+    evidence_capture = "evidence_capture"
+
+
+class RecoveryExecutionMode(str, Enum):
+    guided_manual = "guided_manual"
+    simulated_drill = "simulated_drill"
+
+
+class RecoveryExecutionStatus(str, Enum):
+    planned = "planned"
+    awaiting_approval = "awaiting_approval"
+    in_progress = "in_progress"
+    paused = "paused"
+    completed = "completed"
+    failed = "failed"
+    aborted = "aborted"
+
+
+class RecoveryStepStatus(str, Enum):
+    pending = "pending"
+    blocked = "blocked"
+    ready = "ready"
+    in_progress = "in_progress"
+    completed = "completed"
+    skipped = "skipped"
+    failed = "failed"
+
+
+class RecoveryStepOutcome(str, Enum):
+    success = "success"
+    failure = "failure"
+    skipped = "skipped"
+
+
+class ResilienceControlType(str, Enum):
+    timeout = "timeout"
+    retry_policy = "retry_policy"
+    exponential_backoff_jitter = "exponential_backoff_jitter"
+    circuit_breaker = "circuit_breaker"
+    bulkhead = "bulkhead"
+    rate_limit = "rate_limit"
+    load_shedding = "load_shedding"
+    graceful_degradation = "graceful_degradation"
+    failover_coordination = "failover_coordination"
+
+
+class ResilienceControlStatus(str, Enum):
+    unknown = "unknown"
+    gap = "gap"
+    compliant = "compliant"
+    not_applicable = "not_applicable"
+
+
+class ControlObservationSource(str, Enum):
+    manual_attestation = "manual_attestation"
+    connector_evidence = "connector_evidence"
+    telemetry_evidence = "telemetry_evidence"
+    unknown = "unknown"
+
+
+class ResilienceExperimentType(str, Enum):
+    dependency_outage = "dependency_outage"
+    service_unavailability = "service_unavailability"
+    latency_injection = "latency_injection"
+    network_partition = "network_partition"
+    database_failover_simulation = "database_failover_simulation"
+
+
+class ExperimentApprovalPolicy(str, Enum):
+    operate_sufficient_simulation = "operate_sufficient_simulation"
+    approve_required = "approve_required"
+
+
+class ExperimentStatus(str, Enum):
+    draft = "draft"
+    awaiting_approval = "awaiting_approval"
+    approved = "approved"
+    running = "running"
+    completed = "completed"
+    failed = "failed"
+    aborted = "aborted"
+
+
+class InsightType(str, Enum):
+    explain_propagation = "explain_propagation"
+    identify_weak_dependencies = "identify_weak_dependencies"
+    predict_reliability_risk = "predict_reliability_risk"
+    recommend_recovery_plan = "recommend_recovery_plan"
+    recommend_runtime_controls = "recommend_runtime_controls"
+    summarize_test_results = "summarize_test_results"
+    recurring_recovery_failures = "recurring_recovery_failures"
+    summarize_posture = "summarize_posture"
+
+
+class InsightStatus(str, Enum):
+    queued = "queued"
+    completed = "completed"
+    failed = "failed"

@@ -92,6 +92,12 @@ class Permission(str, Enum):
     COMMAND_COMMS_SEND = "command:comms_send"
     COMMAND_POSTMORTEM_MANAGE = "command:postmortem_manage"
 
+    RELIABILITY_READ = "reliability:read"
+    RELIABILITY_OPERATE = "reliability:operate"
+    RELIABILITY_MANAGE = "reliability:manage"
+    RELIABILITY_ANALYZE = "reliability:analyze"
+    RELIABILITY_APPROVE = "reliability:approve"
+
 
 class Role(str, Enum):
     PLATFORM_ADMIN = "platform_admin"
@@ -139,6 +145,7 @@ _READ_ONLY = {
     Permission.TWIN_READ,
     Permission.SIMULATION_READ,
     Permission.COMMAND_READ,
+    Permission.RELIABILITY_READ,
 }
 
 _AUDITOR = _READ_ONLY | {
@@ -178,9 +185,13 @@ _OPERATIONS = _READ_ONLY | {
     Permission.SIMULATION_EVALUATE,
     Permission.COMMAND_OPERATE,
     Permission.COMMAND_POSTMORTEM_MANAGE,
+    Permission.RELIABILITY_OPERATE,
+    Permission.RELIABILITY_MANAGE,
+    Permission.RELIABILITY_ANALYZE,
 }
 
 _SRE_LEAD = _OPERATIONS | {
+    Permission.RELIABILITY_APPROVE,
     Permission.COMMAND_ESCALATION_MANAGE,
     Permission.COMMAND_COMMS_APPROVE,
     Permission.COMMAND_COMMS_SEND,
@@ -222,6 +233,8 @@ _RESPONDER = {
     Permission.COMMAND_READ,
     Permission.COMMAND_OPERATE,
     Permission.COMMAND_POSTMORTEM_MANAGE,
+    Permission.RELIABILITY_READ,
+    Permission.RELIABILITY_OPERATE,
 }
 
 _ADMIN = set(Permission)
