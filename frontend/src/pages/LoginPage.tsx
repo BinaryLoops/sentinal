@@ -29,9 +29,10 @@ export default function LoginPage() {
     );
   }
 
-  if (user) return <Navigate to="/" replace />;
+  const fromState = (location.state as { from?: string } | null)?.from;
+  const from = fromState && fromState.startsWith('/') && !fromState.startsWith('//') ? fromState : '/';
 
-  const from = (location.state as { from?: string } | null)?.from ?? '/';
+  if (user) return <Navigate to={from} replace />;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -48,7 +49,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-10">
+    <main className="flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center justify-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-500/15 ring-1 ring-sky-400/40">
@@ -123,6 +124,6 @@ export default function LoginPage() {
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -332,3 +332,22 @@ def test_evaluate_and_promote_via_api(client, auth, db):
     events = client.get(f"{API}/predictive/models/predictive-risk-anomaly/events", headers=auth)
     assert events.status_code == 200
     assert len(events.json()) >= 2
+
+
+def test_ensure_model_survives_concurrent_creation(db, monkeypatch):
+    existing = registry.ensure_model(db)
+    db.commit()
+    original_scalar = db.scalar
+    pending = {"hide": True}
+
+    def scalar(statement, *args, **kwargs):
+        if pending["hide"] and "predictive_models" in str(statement):
+            pending["hide"] = False
+            return None
+        return original_scalar(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "scalar", scalar)
+    model = registry.ensure_model(db)
+    db.commit()
+    assert model.id == existing.id
+    assert registry.active_version(model) is not None

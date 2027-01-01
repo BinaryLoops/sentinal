@@ -48,8 +48,13 @@ function ProtectedLayout() {
 
 function LoginRoute() {
   const { user, initializing } = useAuth();
+  const location = useLocation();
   if (initializing) return <Splash />;
-  if (user) return <Navigate to="/" replace />;
+  if (user) {
+    const from = (location.state as { from?: string } | null)?.from;
+    const target = from && from.startsWith('/') && !from.startsWith('//') ? from : '/';
+    return <Navigate to={target} replace />;
+  }
   return <LoginPage />;
 }
 

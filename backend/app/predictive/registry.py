@@ -12,6 +12,7 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
@@ -40,33 +41,52 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def ensure_model(db: Session) -> PredictiveModel:
-    model = db.scalar(select(PredictiveModel).where(PredictiveModel.name == MODEL_NAME))
-    if model is None:
-        model = PredictiveModel(
-            name=MODEL_NAME,
-            kind="risk_forecast_anomaly",
-            description="Advisory failure/capacity risk forecasting and multivariate anomaly assessment.",
-            algorithm=ALGORITHM,
-        )
-        db.add(model)
-        db.flush()
-    has_version = db.scalar(
-        select(PredictiveModelVersion.id).where(PredictiveModelVersion.model_id == model.id).limit(1)
+def _find_model(db: Session) -> PredictiveModel | None:
+    return db.scalar(select(PredictiveModel).where(PredictiveModel.name == MODEL_NAME))
+
+
+def _has_version(db: Session, model_id: uuid.UUID) -> bool:
+    return (
+        db.scalar(select(PredictiveModelVersion.id).where(PredictiveModelVersion.model_id == model_id).limit(1))
+        is not None
     )
-    if has_version is None:
-        active = PredictiveModelVersion(
-            model_id=model.id,
-            version=MODEL_VERSION,
-            status="active",
-            parameters=dict(DEFAULT_PARAMETERS),
-            metrics={},
-            dataset={"name": "synthetic-controlled-v1", "note": "Baseline deterministic statistical model."},
-            notes="Initial deterministic statistical model.",
-            promoted_at=_now(),
-        )
-        db.add(active)
-        db.flush()
+
+
+def ensure_model(db: Session) -> PredictiveModel:
+    model = _find_model(db)
+    if model is None:
+        try:
+            with db.begin_nested():
+                model = PredictiveModel(
+                    name=MODEL_NAME,
+                    kind="risk_forecast_anomaly",
+                    description="Advisory failure/capacity risk forecasting and multivariate anomaly assessment.",
+                    algorithm=ALGORITHM,
+                )
+                db.add(model)
+                db.flush()
+        except IntegrityError:
+            model = _find_model(db)
+            if model is None:
+                raise
+    if not _has_version(db, model.id):
+        try:
+            with db.begin_nested():
+                active = PredictiveModelVersion(
+                    model_id=model.id,
+                    version=MODEL_VERSION,
+                    status="active",
+                    parameters=dict(DEFAULT_PARAMETERS),
+                    metrics={},
+                    dataset={"name": "synthetic-controlled-v1", "note": "Baseline deterministic statistical model."},
+                    notes="Initial deterministic statistical model.",
+                    promoted_at=_now(),
+                )
+                db.add(active)
+                db.flush()
+        except IntegrityError:
+            if not _has_version(db, model.id):
+                raise
         db.expire(model, ["versions"])
     return model
 

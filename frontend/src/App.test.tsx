@@ -185,4 +185,31 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: /resolve/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /create incident/i })).toBeInTheDocument();
   });
+
+  it('returns to the requested page after signing in from a deep link', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockApi({
+        'POST /auth/login': {
+          body: {
+            access_token: 'token-abc',
+            token_type: 'bearer',
+            expires_in: 28800,
+            user: demoUser,
+          },
+        },
+        'GET /alerts': { body: { items: [], total: 0, limit: 100, offset: 0 } },
+      }),
+    );
+    window.history.pushState({}, '', '/alerts');
+    const browser = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Sign in to SENTINEL' })).toBeInTheDocument();
+    await browser.click(screen.getByRole('button', { name: 'Use demo credentials' }));
+    await browser.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('heading', { name: 'Alerts' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/alerts');
+  });
 });
